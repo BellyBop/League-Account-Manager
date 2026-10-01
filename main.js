@@ -15,6 +15,7 @@ const { registerUpdateIpc } = require('./ipc/updateIpc');
 const { initAutoUpdater } = require('./lib/updater');
 const { createTray, hasTray } = require('./lib/tray');
 const { registerTrayIpc } = require('./ipc/trayIpc');
+const { registerLiveGameIpc } = require('./ipc/liveGameIpc');
 
 const { checkApiKeyExpiry } = require('./lib/notifications');
 const { refreshMasteryIfStale } = require('./lib/mastery');
@@ -129,6 +130,7 @@ registerMiscIpc();
 registerLeagueClientIpc();
 registerUpdateIpc();
 registerTrayIpc();
+registerLiveGameIpc();
 
 app.whenReady().then(() => {
   // The menu bar's already hidden, but Electron's default menu still

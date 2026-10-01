@@ -74,7 +74,7 @@ test('every invoke channel has exactly one ipcMain handler', () => {
     findRiotClientPath: () => null, endRiotClientSession: async () => ({ ok: true }),
     readInstallManifest: () => null, localApiRequest: async () => { throw new Error('offline'); },
   });
-  for (const f of ['settingsIpc', 'accountsIpc', 'riotDataIpc', 'masteryIpc', 'backupIpc', 'cloudBackupIpc', 'miscIpc', 'leagueClientIpc', 'updateIpc', 'trayIpc']) {
+  for (const f of ['settingsIpc', 'accountsIpc', 'riotDataIpc', 'masteryIpc', 'backupIpc', 'cloudBackupIpc', 'miscIpc', 'leagueClientIpc', 'updateIpc', 'trayIpc', 'liveGameIpc']) {
     const mod = require(`../ipc/${f}`);
     const register = Object.values(mod).find((v) => typeof v === 'function');
     register();

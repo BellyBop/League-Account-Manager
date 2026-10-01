@@ -23,6 +23,8 @@ read your public match/rank data — everything else stays on your machine.
   one-click "copy login + launch client" sign-in
 - **Collective mastery widget** — top 5 champions by combined mastery across all accounts
 - Search by label, IGN, region, email, login, or notes
+- **Game details** — click any game in Last 5 games for the full scoreboard (both teams, runes, KDA, CS, damage, gold, vision, items, objectives) plus **Gold** and **XP** lead graphs
+- **Live game** — for the account signed in on this PC: champ select picks and, once the game starts, all ten players with their ranks, runes and spells
 - **Find a champion or skin** across every account — see which accounts own it (collections load from the League Client)
 - **Playtime today** per account, any queue
 - **System tray** icon showing the signed-in account and today's results; optionally keep running in the tray when the window is closed

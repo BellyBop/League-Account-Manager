@@ -29,6 +29,8 @@ const channels = {
   RIOT_REGIONS: 'riot:regions',
   RIOT_VALIDATE_KEY: 'riot:validateKey',
   RIOT_CHAMPION_CATALOG: 'riot:championCatalog',
+  RIOT_MATCH_DETAILS: 'riot:matchDetails',
+  RIOT_MATCH_TIMELINE: 'riot:matchTimeline',
 
   SHELL_OPEN: 'shell:open',
 
@@ -55,6 +57,7 @@ const channels = {
   CLOUD_BACKUP_RESTORE: 'cloudBackup:restore',
 
   LEAGUE_CLIENT_STATUS: 'leagueClient:status',
+  LIVE_GAME: 'live:game',
 
   APP_GET_VERSION: 'app:getVersion',
 
@@ -88,6 +91,8 @@ contextBridge.exposeInMainWorld('api', {
   getRegions: () => ipcRenderer.invoke(channels.RIOT_REGIONS),
   validateApiKey: () => ipcRenderer.invoke(channels.RIOT_VALIDATE_KEY),
   getChampionCatalog: () => ipcRenderer.invoke(channels.RIOT_CHAMPION_CATALOG),
+  getMatchDetails: (id, matchId) => ipcRenderer.invoke(channels.RIOT_MATCH_DETAILS, { id, matchId }),
+  getMatchTimeline: (id, matchId) => ipcRenderer.invoke(channels.RIOT_MATCH_TIMELINE, { id, matchId }),
 
   openExternal: (url) => ipcRenderer.invoke(channels.SHELL_OPEN, url),
 
@@ -114,6 +119,7 @@ contextBridge.exposeInMainWorld('api', {
   restoreCloudBackup: (passphrase) => ipcRenderer.invoke(channels.CLOUD_BACKUP_RESTORE, { passphrase }),
 
   getActiveAccountStatus: (opts) => ipcRenderer.invoke(channels.LEAGUE_CLIENT_STATUS, opts),
+  getLiveGame: () => ipcRenderer.invoke(channels.LIVE_GAME),
 
   getAppVersion: () => ipcRenderer.invoke(channels.APP_GET_VERSION),
 

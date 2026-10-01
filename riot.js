@@ -41,6 +41,12 @@ function profileIconUrl(version, iconId) {
 // The renderer uses this to turn an account's owned-champion / owned-skin ID
 // lists (which come from the local League Client) into names and pictures.
 let championCatalog = null;
+
+// id -> { key, name }, for naming/iconing champions by numeric id (live game).
+async function getChampionCatalogMap() {
+  const catalog = await getChampionCatalog();
+  return { version: catalog.version, byId: new Map((catalog.champions || []).map((c) => [c.id, c])) };
+}
 let championCatalogVersion = null;
 
 async function getChampionCatalog() {
@@ -252,6 +258,288 @@ async function getMatchDetails({ apiKey, region, puuid, matchIds, cache }) {
     }
   }
   return results;
+}
+
+// --- Full game details (the "Last 5 games" popup) ---------------------------
+// One match-v5 call, fetched only when a game is clicked, boiled down to
+// what the popup shows for all ten players. Matches never change once over,
+// so summaries are kept in memory for the session (small LRU).
+const MATCH_SUMMARY_CACHE_MAX = 30;
+const matchSummaryCache = new Map();
+
+// Summoner spell id -> Data Dragon image key ("SummonerFlash"), for icons.
+let summonerSpellKeys = null;
+let summonerSpellVersion = null;
+async function getSummonerSpellKeys(version) {
+  if (summonerSpellKeys && summonerSpellVersion === version) return summonerSpellKeys;
+  const res = await fetch(`https://ddragon.leagueoflegends.com/cdn/${version}/data/en_US/summoner.json`, {
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  const json = await res.json();
+  const map = new Map();
+  for (const spell of Object.values((json && json.data) || {})) map.set(Number(spell.key), spell.id);
+  summonerSpellKeys = map;
+  summonerSpellVersion = version;
+  return map;
+}
+
+// Rune / rune-tree id -> { name, icon } from Data Dragon's runesReforged.json
+// (both keystones and the five trees), for the keystone + secondary-tree
+// icons in game details and the live game panel.
+let runeMap = null;
+let runeMapVersion = null;
+async function getRuneMap(version) {
+  if (runeMap && runeMapVersion === version) return runeMap;
+  const res = await fetch(`https://ddragon.leagueoflegends.com/cdn/${version}/data/en_US/runesReforged.json`, {
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  const trees = await res.json();
+  const map = new Map();
+  const iconUrl = (path) => (path ? `https://ddragon.leagueoflegends.com/cdn/img/${path}` : null);
+  for (const tree of Array.isArray(trees) ? trees : []) {
+    map.set(tree.id, { name: tree.name, icon: iconUrl(tree.icon) });
+    for (const slot of tree.slots || []) {
+      for (const rune of slot.runes || []) map.set(rune.id, { name: rune.name, icon: iconUrl(rune.icon) });
+    }
+  }
+  runeMap = map;
+  runeMapVersion = version;
+  return map;
+}
+
+function runeInfo(runes, id) {
+  const r = runes && runes.get(id);
+  return r ? { id, name: r.name, icon: r.icon } : null;
+}
+
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+
+function summarizeMatch(match, puuid, version, spellKeys, runes) {
+  const info = match.info || {};
+  const durationSec = num(info.gameDuration);
+  const itemIcon = (id) => (id ? `https://ddragon.leagueoflegends.com/cdn/${version}/img/item/${id}.png` : null);
+  const spellIcon = (id) => {
+    const key = spellKeys && spellKeys.get(id);
+    return key ? `https://ddragon.leagueoflegends.com/cdn/${version}/img/spell/${key}.png` : null;
+  };
+  const players = (info.participants || []).map((p) => {
+    const styles = (p.perks && Array.isArray(p.perks.styles)) ? p.perks.styles : [];
+    const primary = styles.find((st) => st && st.description === 'primaryStyle') || styles[0] || null;
+    const secondary = styles.find((st) => st && st.description === 'subStyle') || styles[1] || null;
+    const keystoneId = primary && Array.isArray(primary.selections) && primary.selections[0] ? num(primary.selections[0].perk) : 0;
+    return {
+    participantId: num(p.participantId),
+    isMe: p.puuid === puuid,
+    keystone: runeInfo(runes, keystoneId),
+    secondaryTree: runeInfo(runes, secondary ? num(secondary.style) : 0),
+    teamId: p.teamId,
+    name: p.riotIdGameName ? `${p.riotIdGameName}#${p.riotIdTagline || ''}` : (p.summonerName || 'Player'),
+    championName: p.championName || '',
+    championIcon: p.championName ? champIconUrl(version, p.championName) : null,
+    champLevel: num(p.champLevel),
+    position: p.teamPosition || p.individualPosition || '',
+    kills: num(p.kills),
+    deaths: num(p.deaths),
+    assists: num(p.assists),
+    cs: num(p.totalMinionsKilled) + num(p.neutralMinionsKilled),
+    gold: num(p.goldEarned),
+    damage: num(p.totalDamageDealtToChampions),
+    vision: num(p.visionScore),
+    items: [p.item0, p.item1, p.item2, p.item3, p.item4, p.item5].map((id) => itemIcon(num(id))),
+    trinket: itemIcon(num(p.item6)),
+    spells: [spellIcon(num(p.summoner1Id)), spellIcon(num(p.summoner2Id))],
+    win: Boolean(p.win),
+    remake: Boolean(p.gameEndedInEarlySurrender),
+    };
+  });
+  const teams = (info.teams || []).map((t) => {
+    const o = t.objectives || {};
+    const members = players.filter((p) => p.teamId === t.teamId);
+    return {
+      teamId: t.teamId,
+      win: Boolean(t.win),
+      kills: members.reduce((sum, p) => sum + p.kills, 0),
+      gold: members.reduce((sum, p) => sum + p.gold, 0),
+      towers: num(o.tower && o.tower.kills),
+      dragons: num(o.dragon && o.dragon.kills),
+      barons: num(o.baron && o.baron.kills),
+      heralds: num(o.riftHerald && o.riftHerald.kills),
+    };
+  });
+  return {
+    matchId: match.metadata && match.metadata.matchId,
+    queueId: info.queueId,
+    gameMode: info.gameMode || '',
+    durationSec,
+    gameEndTimestamp: info.gameEndTimestamp || null,
+    teams,
+    players,
+  };
+}
+
+// Spell + rune icon lookups, best-effort: icons are optional — the numbers
+// still show without them.
+async function getIconData() {
+  let version = null;
+  let spellKeys = null;
+  let runes = null;
+  try {
+    version = await getDDragonVersion();
+    spellKeys = await getSummonerSpellKeys(version);
+    runes = await getRuneMap(version);
+  } catch (e) {
+    // fall through with whatever loaded
+  }
+  return { version, spellKeys, runes };
+}
+
+// --- Match timeline: gold / XP difference over time --------------------------
+const timelineCache = new Map();
+
+const OBJECTIVE_KINDS = {
+  DRAGON: 'Dragon',
+  BARON_NASHOR: 'Baron',
+  RIFTHERALD: 'Herald',
+  HORDE: 'Voidgrubs',
+  ATAKHAN: 'Atakhan',
+};
+
+// Per minute: the account's team minus the enemy team, for total gold and
+// total XP, plus the objectives each side took (for markers on the chart).
+function summarizeTimeline(timeline, summary) {
+  const me = (summary.players || []).find((p) => p.isMe);
+  const teamOf = new Map((summary.players || []).map((p) => [p.participantId, p.teamId]));
+  const allyTeam = me ? me.teamId : 100;
+  const frames = (timeline && timeline.info && Array.isArray(timeline.info.frames)) ? timeline.info.frames : [];
+  const points = [];
+  const objectives = [];
+  for (const frame of frames) {
+    let gold = 0;
+    let xp = 0;
+    for (const pf of Object.values(frame.participantFrames || {})) {
+      const sign = teamOf.get(num(pf.participantId)) === allyTeam ? 1 : -1;
+      gold += sign * num(pf.totalGold);
+      xp += sign * num(pf.xp);
+    }
+    // Frames are a minute apart, except the last (the game's end), which can
+    // round onto the minute before it — give that one a decimal minute.
+    let minute = Math.round(num(frame.timestamp) / 60000);
+    const prev = points[points.length - 1];
+    if (prev && minute <= prev.minute) minute = Math.round(num(frame.timestamp) / 6000) / 10;
+    if (prev && minute <= prev.minute) continue;
+    points.push({ minute, gold, xp });
+    for (const ev of frame.events || []) {
+      const minute = num(ev.timestamp) / 60000;
+      if (ev.type === 'ELITE_MONSTER_KILL' && OBJECTIVE_KINDS[ev.monsterType]) {
+        objectives.push({ minute, kind: OBJECTIVE_KINDS[ev.monsterType], ally: num(ev.killerTeamId) === allyTeam });
+      } else if (ev.type === 'BUILDING_KILL') {
+        // teamId is the team that LOST the building.
+        const kind = ev.buildingType === 'INHIBITOR_BUILDING' ? 'Inhibitor' : 'Tower';
+        objectives.push({ minute, kind, ally: num(ev.teamId) !== allyTeam });
+      }
+    }
+  }
+  return { points, objectives };
+}
+
+/**
+ * Gold/XP difference over time for one game (the popup's graph tabs).
+ * Fetched only when a graph tab is first opened; cached for the session.
+ */
+async function fetchMatchTimeline({ apiKey, region, matchId, puuid }) {
+  const cacheKey = `${matchId}:${puuid}`;
+  if (timelineCache.has(cacheKey)) return timelineCache.get(cacheKey);
+  const summary = await fetchMatchSummary({ apiKey, region, matchId, puuid });
+  const routing = REGIONS[region];
+  const timeline = await riotGet(
+    `https://${routing.match}.api.riotgames.com/lol/match/v5/matches/${encodeURIComponent(matchId)}/timeline`,
+    apiKey
+  );
+  const result = summarizeTimeline(timeline, summary);
+  timelineCache.set(cacheKey, result);
+  while (timelineCache.size > MATCH_SUMMARY_CACHE_MAX) timelineCache.delete(timelineCache.keys().next().value);
+  return result;
+}
+
+// --- Live game (spectator) + per-player ranks ---------------------------------
+// The League Client's puuid is NOT the one the Riot API understands: the API
+// hands each API key its own encrypted puuids, and rejects any other with
+// "Exception decrypting". So players the client names are looked up by Riot
+// ID (account-v1) first. Cached for the session — an ID never changes.
+const apiPuuidCache = new Map(); // `${region}:${name#tag lowercased}` -> puuid
+
+async function fetchPuuidByRiotId({ apiKey, region, gameName, tagLine }) {
+  const routing = REGIONS[region];
+  if (!routing || !gameName || !tagLine) return null;
+  const key = `${region}:${gameName}#${tagLine}`.toLowerCase();
+  if (apiPuuidCache.has(key)) return apiPuuidCache.get(key);
+  const account = await riotGet(
+    `https://${routing.account}.api.riotgames.com/riot/account/v1/accounts/by-riot-id/` +
+      `${encodeURIComponent(gameName)}/${encodeURIComponent(tagLine)}`,
+    apiKey
+  );
+  const puuid = account && account.puuid ? account.puuid : null;
+  if (puuid) apiPuuidCache.set(key, puuid);
+  return puuid;
+}
+
+const RANK_CACHE_MS = 10 * 60 * 1000;
+const rankCache = new Map(); // `${region}:${puuid}` -> { at, entries }
+
+// A player's ranked entries (league-v4), cached for 10 minutes — the live
+// panel looks up up to ten players and is re-asked on every poll.
+async function fetchRankEntries({ apiKey, region, puuid }) {
+  const routing = REGIONS[region];
+  if (!routing || !puuid) return [];
+  const key = `${region}:${puuid}`;
+  const hit = rankCache.get(key);
+  if (hit && Date.now() - hit.at < RANK_CACHE_MS) return hit.entries;
+  const entries = await riotGet(
+    `https://${routing.platform}.api.riotgames.com/lol/league/v4/entries/by-puuid/${encodeURIComponent(puuid)}`,
+    apiKey
+  );
+  const clean = Array.isArray(entries) ? entries : [];
+  rankCache.set(key, { at: Date.now(), entries: clean });
+  return clean;
+}
+
+// The game this player is in right now (spectator-v5), or null if none.
+async function fetchActiveGame({ apiKey, region, puuid }) {
+  if (!apiKey) throw new Error('NO_KEY');
+  const routing = REGIONS[region];
+  if (!routing) throw new Error(`Unknown region: ${region}`);
+  try {
+    return await riotGet(
+      `https://${routing.platform}.api.riotgames.com/lol/spectator/v5/active-games/by-summoner/${encodeURIComponent(puuid)}`,
+      apiKey
+    );
+  } catch (e) {
+    if (e.code === 404) return null;
+    throw e;
+  }
+}
+
+/**
+ * Full details for one finished game, for the popup.
+ * @returns {Promise<object>} see summarizeMatch
+ */
+async function fetchMatchSummary({ apiKey, region, matchId, puuid }) {
+  if (!apiKey) throw new Error('NO_KEY');
+  const routing = REGIONS[region];
+  if (!routing) throw new Error(`Unknown region: ${region}`);
+  const cacheKey = `${matchId}:${puuid}`;
+  if (matchSummaryCache.has(cacheKey)) {
+    const hit = matchSummaryCache.get(cacheKey);
+    matchSummaryCache.delete(cacheKey); // refresh LRU position
+    matchSummaryCache.set(cacheKey, hit);
+    return hit;
+  }
+  const match = await riotGet(`https://${routing.match}.api.riotgames.com/lol/match/v5/matches/${encodeURIComponent(matchId)}`, apiKey);
+  const { version, spellKeys, runes } = await getIconData();
+  const summary = summarizeMatch(match, puuid, version || 'latest', spellKeys, runes);
+  matchSummaryCache.set(cacheKey, summary);
+  while (matchSummaryCache.size > MATCH_SUMMARY_CACHE_MAX) matchSummaryCache.delete(matchSummaryCache.keys().next().value);
+  return summary;
 }
 
 /**
@@ -477,6 +765,16 @@ async function computeMasteryWidget({ apiKey, accounts }) {
 
 module.exports = {
   fetchAccountData,
+  fetchMatchSummary,
+  summarizeMatch,
+  fetchMatchTimeline,
+  summarizeTimeline,
+  fetchActiveGame,
+  fetchRankEntries,
+  fetchPuuidByRiotId,
+  getIconData,
+  getChampionCatalogMap,
+  champIconUrl,
   REGIONS,
   computeMasteryWidget,
   fetchMatchPage,

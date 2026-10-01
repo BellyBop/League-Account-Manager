@@ -45,6 +45,19 @@
     <button id="activeAccountSignOutBtn" class="btn btn-ghost btn-small hidden" title="Signs out of the Riot Client so you can sign into a different account">Sign out</button>
   </div>
 
+  <!-- Live game for the account signed in above: champ select or an in-progress
+       game, with every player's rank. Filled by renderLivePanel() in renderer.js. -->
+  <section id="livePanel" class="live-panel hidden" aria-labelledby="liveTitle">
+    <div class="live-head">
+      <span id="liveTitle" class="live-title">Live game</span>
+      <span id="liveSub" class="live-sub"></span>
+    </div>
+    <div id="liveBody" class="live-body"></div>
+  </section>
+  <!-- Screen readers hear only live-game state changes ("In game", "Champ
+       select"), never the ticking clock or the roster being rebuilt. -->
+  <div id="liveAnnounce" class="visually-hidden" role="status"></div>
+
   <div class="toolbar">
     <div class="search-wrap">
       <input type="text" id="searchInput" class="search-input" placeholder="Search by label, IGN, region, notes…" />
@@ -191,6 +204,25 @@
       <div class="modal-actions">
         <button class="btn btn-ghost" id="accountCancelBtn">Cancel</button>
         <button class="btn btn-primary" id="accountSaveBtn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ---------- Game details (click a game in Last 5 games) ---------- -->
+  <div id="gameModal" class="modal-overlay hidden">
+    <div class="modal modal-game" role="dialog" aria-modal="true" aria-labelledby="gameModalTitle">
+      <h2 id="gameModalTitle">Game details</h2>
+      <span class="hint" id="gameModalSub"></span>
+      <div class="game-tabs" role="tablist" aria-label="Game details views">
+        <button type="button" class="game-tab" role="tab" id="gameTabScore" data-view="score" aria-controls="gameModalBody">Scoreboard</button>
+        <button type="button" class="game-tab" role="tab" id="gameTabGold" data-view="gold" aria-controls="gameModalBody">Gold</button>
+        <button type="button" class="game-tab" role="tab" id="gameTabXp" data-view="xp" aria-controls="gameModalBody">XP</button>
+      </div>
+      <!-- Filled by renderGameDetails() in renderer.js -->
+      <div id="gameModalBody" class="game-body" role="tabpanel"></div>
+      <div id="gameAnnounce" class="visually-hidden" role="status"></div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="gameModalCloseBtn">Close</button>
       </div>
     </div>
   </div>

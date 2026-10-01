@@ -14,6 +14,11 @@
   --bg-glow: #14203a;
   --topbar-bg: rgba(10, 14, 20, 0.85);
   --bg-panel-end: #0e131e;
+  /* Gold/XP lead graph: ahead vs behind. Validated as a pair against every
+     theme's panels (lightness band, CVD dE ~20, >=3:1 contrast); position
+     above/below zero and the signed labels carry the meaning too. */
+  --lead-ally: #3b8fe0;
+  --lead-enemy: #e8665a;
   --radius: 12px;
   font-size: 15px;
 }
@@ -512,11 +517,18 @@ body {
 .game {
   position: relative;
   width: 60px; height: 60px;
+  padding: 0;
   border-radius: 10px;
   overflow: hidden;
   border: 3px solid var(--border);
   background: var(--bg-panel-2);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 0.1s ease;
 }
+.game:hover { transform: translateY(-2px); }
+.game:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .game.win { border-color: var(--win); box-shadow: 0 0 10px rgba(47, 206, 124, 0.35); }
 .game.loss { border-color: var(--loss); box-shadow: 0 0 10px rgba(224, 71, 90, 0.35); }
 /* Games that don't (or can't yet) count toward Solo LP Today — a different
@@ -888,3 +900,160 @@ button.tag-chip[aria-pressed="true"] {
 }
 .find-owner:hover, .find-owner:focus-visible { background: var(--bg); outline: none; }
 .find-missing { font-size: 11px; color: var(--text-dim); }
+
+/* ---------- Game details popup ---------- */
+.modal.modal-game { width: 940px; max-width: 95vw; }
+.game-body { display: flex; flex-direction: column; gap: 14px; min-height: 80px; }
+.game-loading, .game-error { font-size: 13px; color: var(--text-dim); padding: 10px 2px; }
+.game-error { color: var(--loss); }
+.game-team { display: flex; flex-direction: column; gap: 4px; }
+.game-team-head {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px;
+  padding: 6px 10px;
+  border-left: 4px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-panel-2);
+  font-size: 12px; color: var(--text-dim);
+}
+.game-team-head.win { border-left-color: var(--win); }
+.game-team-head.loss { border-left-color: var(--loss); }
+.game-team-result { font-size: 13px; font-weight: 700; color: var(--text); }
+.game-team-head.win .game-team-result { color: var(--win); }
+.game-team-head.loss .game-team-result { color: var(--loss); }
+.game-cols, .game-row {
+  display: grid;
+  grid-template-columns: 78px minmax(110px, 1.3fr) 86px 64px minmax(90px, 1fr) 56px 44px 172px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+}
+.game-cols { font-size: 10px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-dim); }
+.game-row { border-radius: 6px; font-size: 12px; }
+.game-row:nth-child(odd) { background: rgba(255, 255, 255, 0.02); }
+.game-row.me { background: var(--bg-panel-2); box-shadow: inset 3px 0 0 var(--gold); }
+.game-champ { position: relative; display: flex; gap: 3px; align-items: center; }
+.game-champ img.champ { width: 34px; height: 34px; border-radius: 6px; }
+.game-champ .lvl {
+  position: absolute; left: 22px; bottom: -3px;
+  font-size: 9px; font-weight: 700; padding: 0 3px;
+  border-radius: 3px; background: rgba(0, 0, 0, 0.8); color: var(--text);
+}
+.game-spells { display: flex; flex-direction: column; gap: 2px; }
+.game-spells img { width: 16px; height: 16px; border-radius: 3px; }
+.game-name { min-width: 0; display: flex; flex-direction: column; }
+.game-name .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.game-row.me .game-name .who { color: var(--gold-bright); font-weight: 600; }
+.game-name .role { font-size: 10px; color: var(--text-dim); }
+.game-kda .ratio { display: block; font-size: 10px; color: var(--text-dim); }
+.game-sub { display: block; font-size: 10px; color: var(--text-dim); }
+.game-dmg { display: flex; flex-direction: column; gap: 3px; }
+.game-dmg .bar { height: 5px; border-radius: 3px; background: var(--bg); overflow: hidden; }
+.game-dmg .bar span { display: block; height: 100%; background: var(--gold); }
+.game-items { display: flex; gap: 2px; }
+.game-items img, .game-items .empty { width: 22px; height: 22px; border-radius: 4px; background: var(--bg); flex-shrink: 0; }
+.game-items .trinket { margin-left: 4px; border-radius: 50%; }
+
+/* Game details: runes next to the summoner spells */
+.game-runes { display: flex; flex-direction: column; gap: 2px; }
+.game-runes img, .game-runes .empty { width: 16px; height: 16px; border-radius: 50%; background: var(--bg); }
+.game-runes .secondary { padding: 2px; }
+
+/* Game details: Scoreboard / Gold / XP tabs */
+.game-tabs { display: flex; gap: 16px; border-bottom: 1px solid var(--border); }
+.game-tab {
+  position: relative;
+  padding: 6px 0 8px;
+  background: none; border: none;
+  color: var(--text-dim);
+  font: inherit; font-size: 12px; text-transform: uppercase; letter-spacing: 1px;
+  cursor: pointer;
+}
+.game-tab:hover { color: var(--text); }
+.game-tab[aria-selected="true"] { color: var(--gold-bright); font-weight: 600; }
+.game-tab[aria-selected="true"]::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--gold);
+}
+.game-tab:focus-visible { outline: 1px solid var(--gold); outline-offset: 2px; }
+
+/* Lead graph */
+.lead-chart { display: flex; flex-direction: column; gap: 8px; }
+.lead-plot { position: relative; }
+.lead-chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.lead-chart svg:focus-visible { outline: 1px solid var(--gold); outline-offset: 4px; border-radius: 4px; }
+.lead-grid { stroke: var(--border); stroke-width: 1; }
+.lead-zero { stroke: var(--text-dim); stroke-width: 1; opacity: 0.6; }
+.lead-axis { fill: var(--text-dim); font-size: 11px; }
+.lead-area-ally { fill: var(--lead-ally); opacity: 0.28; }
+.lead-area-enemy { fill: var(--lead-enemy); opacity: 0.28; }
+.lead-line { fill: none; stroke: var(--text); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.lead-end { fill: var(--text); font-size: 12px; font-weight: 700; }
+.lead-key { fill: var(--text-dim); font-size: 11px; }
+.lead-key-swatch-ally { fill: var(--lead-ally); }
+.lead-key-swatch-enemy { fill: var(--lead-enemy); }
+.lead-marker { stroke: var(--bg-panel); stroke-width: 2; }
+.lead-marker.ally { fill: var(--lead-ally); }
+.lead-marker.enemy { fill: var(--lead-enemy); }
+.lead-hit { fill: transparent; }
+.lead-cross { stroke: var(--text-dim); stroke-width: 1; }
+.lead-dot { fill: var(--text); stroke: var(--bg-panel); stroke-width: 2; }
+.lead-tooltip {
+  position: absolute; pointer-events: none;
+  padding: 6px 9px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+  font-size: 12px; color: var(--text-dim); white-space: nowrap;
+  transform: translate(-50%, calc(-100% - 8px));
+}
+.lead-tooltip strong { display: block; color: var(--text); font-size: 13px; }
+.lead-summary { font-size: 12px; color: var(--text-dim); }
+.lead-summary strong { color: var(--text); }
+.lead-table summary { cursor: pointer; font-size: 12px; color: var(--text-dim); }
+.lead-table table { margin-top: 6px; border-collapse: collapse; font-size: 12px; }
+.lead-table th, .lead-table td { padding: 2px 12px 2px 0; text-align: right; color: var(--text); }
+.lead-table th { color: var(--text-dim); font-weight: 400; }
+
+/* ---------- Live game panel (under the active account) ---------- */
+.live-panel {
+  margin: 10px 24px 0;
+  padding: 12px 14px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--gold);
+  border-radius: 10px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.live-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.live-title { color: var(--gold-bright); font-weight: 600; }
+.live-sub { font-size: 12px; color: var(--text-dim); }
+.live-body { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.live-note { grid-column: 1 / -1; font-size: 12px; color: var(--text-dim); }
+.live-team { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.live-team-title { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-dim); }
+.live-row {
+  display: grid; grid-template-columns: 30px 14px 14px minmax(0, 1fr) auto;
+  align-items: center; gap: 6px;
+  padding: 3px 6px; border-radius: 6px; font-size: 12px;
+}
+.live-row.me { background: var(--bg-panel-2); box-shadow: inset 3px 0 0 var(--gold); }
+.live-row img.champ, .live-row .empty.champ { width: 30px; height: 30px; border-radius: 6px; background: var(--bg); }
+.live-stack { display: flex; flex-direction: column; gap: 2px; }
+.live-stack img, .live-stack .empty { width: 14px; height: 14px; border-radius: 3px; background: var(--bg); }
+.live-name { min-width: 0; display: flex; flex-direction: column; }
+.live-name .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.live-row.me .live-name .who { color: var(--gold-bright); font-weight: 600; }
+.live-name .what { font-size: 10px; color: var(--text-dim); }
+.live-rank { text-align: right; white-space: nowrap; }
+.live-rank .tier { display: block; font-weight: 600; color: var(--text); }
+.live-rank .wr { display: block; font-size: 10px; color: var(--text-dim); }
+.live-rank.unranked .tier, .live-rank.unknown .tier { color: var(--text-dim); font-weight: 400; }
+.live-enemy-picks { display: flex; gap: 6px; flex-wrap: wrap; }
+.live-enemy-picks img { width: 30px; height: 30px; border-radius: 6px; }
+body.compact .live-panel { padding: 8px 10px; }
+
+/* Present for screen readers, invisible on screen (status announcements). */
+.visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0; border: 0;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -25,6 +25,8 @@ module.exports = {
   RIOT_REGIONS: 'riot:regions',
   RIOT_VALIDATE_KEY: 'riot:validateKey',
   RIOT_CHAMPION_CATALOG: 'riot:championCatalog',
+  RIOT_MATCH_DETAILS: 'riot:matchDetails',
+  RIOT_MATCH_TIMELINE: 'riot:matchTimeline',
 
   SHELL_OPEN: 'shell:open',
 
@@ -53,6 +55,7 @@ module.exports = {
   CLOUD_BACKUP_RESTORE: 'cloudBackup:restore',
 
   LEAGUE_CLIENT_STATUS: 'leagueClient:status',
+  LIVE_GAME: 'live:game',
 
   APP_GET_VERSION: 'app:getVersion',
 

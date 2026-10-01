@@ -2,13 +2,28 @@
 
 const { ipcMain } = require('electron');
 const channels = require('../ipcChannels');
-const { fetchAccountData, REGIONS, validateApiKey, getChampionCatalog } = require('../riot');
+const { fetchAccountData, fetchMatchSummary, fetchMatchTimeline, REGIONS, validateApiKey, getChampionCatalog } = require('../riot');
 const { getSettings, saveSettings, getAccounts, updateStoredAccount } = require('../lib/store');
 const { loadMatchCache, saveMatchCache } = require('../lib/matchCache');
 const { ensureTodayMatches, todayWinLoss, todayPlaytimeSeconds } = require('../lib/todayMatches');
 const { todayKey } = require('../lib/rank');
 const { computeGoalProgress } = require('../lib/goals');
 const { computeNetLpToday } = require('../lib/lpLog');
+
+// Shared by the game-details handlers: the renderer only names the account
+// and the match; region and puuid come from the stored account, and the
+// match ID must look like one.
+async function withMatchAccount({ id, matchId } = {}, fetchIt) {
+  if (typeof matchId !== 'string' || !/^[A-Z0-9]{2,6}_\d{1,20}$/.test(matchId)) return { ok: false, error: 'BAD_MATCH_ID' };
+  const account = getAccounts().find((a) => a.id === id);
+  if (!account || !account.cache || !account.cache.puuid) return { ok: false, error: 'NOT_FOUND' };
+  try {
+    const result = await fetchIt({ apiKey: getSettings().apiKey, region: account.region, matchId, puuid: account.cache.puuid });
+    return { ok: true, ...result };
+  } catch (err) {
+    return { ok: false, error: err.message || String(err) };
+  }
+}
 
 function registerRiotDataIpc() {
   ipcMain.handle(channels.RIOT_FETCH, async (_e, { id } = {}) => {
@@ -77,6 +92,13 @@ function registerRiotDataIpc() {
       return { ok: false, error: err.message || String(err) };
     }
   });
+
+  // Full details of one game from an account's "Last 5 games", for the popup.
+  ipcMain.handle(channels.RIOT_MATCH_DETAILS, (_e, args) =>
+    withMatchAccount(args, async (opts) => ({ match: await fetchMatchSummary(opts) })));
+  // Gold/XP over time for the popup's graph tabs — fetched on first open.
+  ipcMain.handle(channels.RIOT_MATCH_TIMELINE, (_e, args) =>
+    withMatchAccount(args, async (opts) => ({ timeline: await fetchMatchTimeline(opts) })));
 
   ipcMain.handle(channels.RIOT_REGIONS, () => REGIONS);
 

@@ -6,6 +6,7 @@ const { getCurrentSummoner } = require('../lib/leagueClientApi');
 const { getAccounts, saveAccounts } = require('../lib/store');
 const { saveEogDebugSnapshot } = require('../lib/eogDebug');
 const { recordLpDelta } = require('../lib/lpLog');
+const { isLivePhase, resetLiveGameCache } = require('../lib/liveGame');
 const { getDDragonVersion, getChampionIdSet, profileIconUrl } = require('../riot');
 
 // Content-equality for a persisted inventory (ignores fetchedAt) — used to skip
@@ -24,6 +25,9 @@ function sameInventory(a, b) {
 function registerLeagueClientIpc() {
   ipcMain.handle(channels.LEAGUE_CLIENT_STATUS, async (_e, opts) => {
     const summoner = await getCurrentSummoner(opts && opts.forceInventory);
+    // Out of champ select / a game: forget the last live game, so the next
+    // game always starts from a fresh lookup (see lib/liveGame.js).
+    if (!isLivePhase(summoner.phase)) resetLiveGameCache();
     if (!summoner.signedIn) return { signedIn: false, gameJustEnded: summoner.gameJustEnded || false };
 
     // Cross-reference against tracked accounts, so the widget can show which
@@ -124,6 +128,7 @@ function registerLeagueClientIpc() {
       inventory,
       gameJustEnded: summoner.gameJustEnded,
       lpDelta: summoner.lpDelta,
+      phase: typeof summoner.phase === 'string' ? summoner.phase : null,
     };
   });
 }
