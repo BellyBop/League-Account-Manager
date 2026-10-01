@@ -3,7 +3,8 @@
 const fs = require('fs');
 const { ipcMain, BrowserWindow, dialog, shell } = require('electron');
 const channels = require('../ipcChannels');
-const { getSettings, saveSettings, accountsPath, settingsPath, writeJson } = require('../lib/store');
+const { isKnownRegion } = require('../lib/regions');
+const { getSettings, saveSettings, saveAccounts, settingsPath, writeJson } = require('../lib/store');
 const { normalizeRestoredAccounts, snapshotBeforeRestore, createPasswordResolver, decryptCachedPassphrase } = require('../lib/backup');
 const { CLOUD_BACKUP_KIND, writeCloudBackupNow } = require('../lib/cloudBackup');
 
@@ -89,9 +90,9 @@ function registerCloudBackupIpc() {
     }
 
     const restored = normalizeRestoredAccounts(parsed.accounts, { resolvePassword: resolver.resolvePassword });
-    writeJson(accountsPath(), restored);
+    saveAccounts(restored);
 
-    if (parsed.defaultRegion) {
+    if (isKnownRegion(parsed.defaultRegion)) {
       writeJson(settingsPath(), { ...getSettings(), defaultRegion: parsed.defaultRegion });
     }
 

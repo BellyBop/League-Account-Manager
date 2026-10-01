@@ -8,9 +8,9 @@ read your public match/rank data — everything else stays on your machine.
 
 ## Features
 
-- **IGN**, profile icon, level, and **rank** (Solo/Duo + Flex, tier/division/LP/WR)
+- **IGN**, profile icon, level, and **rank** (Solo/Duo, Flex and Ranked 5s, tier/division/LP/WR)
 - **Last 5 games** — green/red border for win/loss, hover for KDA
-- **Daily Solo/Duo W/L** and a running **Net LP today** total
+- **Daily W/L** and a running **Net LP today** total, with a tab each for Solo/Duo, Flex and Ranked 5s
 - **Active account widget** — shows who's currently signed in to the League Client on
   this PC, live, with an auto-refresh the moment their game ends
 - **Blue Essence, RP, champions owned, and skins owned** — read from the League Client
@@ -22,7 +22,14 @@ read your public match/rank data — everything else stays on your machine.
 - **Manual + automatic backups**, optionally to a cloud-synced folder too, and
   one-click "copy login + launch client" sign-in
 - **Collective mastery widget** — top 5 champions by combined mastery across all accounts
-- Search/filter by label, IGN, region, email, login, or notes
+- Search by label, IGN, region, email, login, or notes
+- **Find a champion or skin** across every account — see which accounts own it (collections load from the League Client)
+- **Playtime today** per account, any queue
+- **System tray** icon showing the signed-in account and today's results; optionally keep running in the tray when the window is closed
+- **Export to CSV** for Excel/Sheets (never includes passwords)
+- **Accent colour and theme** options in Settings
+- **Custom tags** (e.g. "for sale", "fresh 30", "duo account") shown on each card — click a tag to filter by it
+- Filter by account type, tags (any/all) and a rank range per queue (Solo/Duo, Flex, 5s), and sort by any queue's rank
 
 ## Install
 

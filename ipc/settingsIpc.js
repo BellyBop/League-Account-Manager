@@ -3,6 +3,7 @@
 const { ipcMain } = require('electron');
 const channels = require('../ipcChannels');
 const { getSettings, saveSettings } = require('../lib/store');
+const { isKnownRegion } = require('../lib/regions');
 const { resetApiKeyExpiryNotifications } = require('../lib/notifications');
 const { applyLaunchOnStartup } = require('../lib/autoLaunch');
 const { applyAutoCheckSetting } = require('../lib/updater');
@@ -13,31 +14,82 @@ const { applyAutoCheckSetting } = require('../lib/updater');
 // passphrase". The encrypted blob and verifier are mutated only through
 // their own dedicated IPC channels (ipc/backupIpc.js), never through this
 // generic get/save pair.
+//
+// The Riot API key is the same: it's only ever used here in the main process
+// (riot.js), so the renderer just gets whether one is saved, whether it looks
+// like a Riot key, and its last 4 characters to recognise it by. A new key
+// can be written through settings:save but never read back.
 function sanitizeSettingsForRenderer(settings) {
-  const { backupPassphraseEncrypted, backupVerifier, ...rest } = settings;
-  return { ...rest, backupPassphraseSet: Boolean(backupPassphraseEncrypted) };
+  const { backupPassphraseEncrypted, backupVerifier, apiKey, fivesQueueIds, ...rest } = settings;
+  const key = typeof apiKey === 'string' ? apiKey : '';
+  return {
+    ...rest,
+    backupPassphraseSet: Boolean(backupPassphraseEncrypted),
+    apiKeySet: Boolean(key),
+    apiKeyFormatOk: key.startsWith('RGAPI-'),
+    apiKeyHint: key ? key.slice(-4) : '',
+    fivesQueueIds: Array.isArray(fivesQueueIds) ? fivesQueueIds : [],
+  };
+}
+
+// Must match the :root[data-accent] / :root[data-theme] blocks in
+// src/styles.css and the pickers in src/index.html.
+const ACCENT_COLORS = ['gold', 'blue', 'purple', 'green', 'red', 'pink'];
+const THEMES = ['dark', 'midnight', 'slate'];
+
+const ZOOM_MIN = -6;
+const ZOOM_MAX = 8;
+const BOOLEAN_SETTINGS = [
+  'compactView',
+  'closeToTray',
+  'launchOnStartup',
+  'autoUpdateCheck',
+  'cloudBackupEnabled',
+  'localBackupIncludePasswords',
+  'cloudBackupIncludePasswords',
+];
+
+// Only the settings the renderer legitimately edits, each type-checked.
+// Backup folders are set only through their folder-picker dialogs
+// (ipc/backupIpc.js, ipc/cloudBackupIpc.js), and learned Ranked 5s queue IDs
+// only by the main process — never through this generic path.
+function cleanIncomingSettings(settings) {
+  const clean = {};
+  if (!settings || typeof settings !== 'object') return clean;
+  if (typeof settings.apiKey === 'string' && settings.apiKey.trim()) clean.apiKey = settings.apiKey.trim().slice(0, 200);
+  if (isKnownRegion(settings.defaultRegion)) clean.defaultRegion = settings.defaultRegion;
+  for (const key of BOOLEAN_SETTINGS) {
+    if (typeof settings[key] === 'boolean') clean[key] = settings[key];
+  }
+  if (ACCENT_COLORS.includes(settings.accentColor)) clean.accentColor = settings.accentColor;
+  if (THEMES.includes(settings.theme)) clean.theme = settings.theme;
+  if (Number.isFinite(settings.zoomLevel)) {
+    // The renderer zooms in half steps (ZOOM_STEP 0.5) — snap to those, not
+    // to whole numbers, or 1.5 would come back as 2 on the next launch.
+    // `|| 0` turns a -0 into 0.
+    const snapped = Math.round(settings.zoomLevel * 2) / 2 || 0;
+    clean.zoomLevel = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, snapped));
+  }
+  return clean;
 }
 
 function registerSettingsIpc() {
   ipcMain.handle(channels.SETTINGS_GET, () => sanitizeSettingsForRenderer(getSettings()));
 
   ipcMain.handle(channels.SETTINGS_SAVE, (_e, settings) => {
-    // Defense in depth alongside sanitizeSettingsForRenderer above — even if
-    // something in the renderer echoed these back on a save, they can't be
-    // set through this generic path.
-    const { backupPassphraseEncrypted, backupVerifier, backupPassphraseSet, ...incoming } = settings;
+    const incoming = cleanIncomingSettings(settings);
     const current = getSettings();
     const merged = { ...current, ...incoming };
     // Track when the key was pasted so we can warn before it expires (~24h).
-    if (typeof settings.apiKey === 'string' && settings.apiKey !== current.apiKey) {
-      merged.apiKeySavedAt = settings.apiKey ? Date.now() : null;
+    if (incoming.apiKey !== undefined && incoming.apiKey !== current.apiKey) {
+      merged.apiKeySavedAt = Date.now();
       resetApiKeyExpiryNotifications();
     }
-    if (typeof settings.launchOnStartup === 'boolean' && settings.launchOnStartup !== current.launchOnStartup) {
-      applyLaunchOnStartup(settings.launchOnStartup);
+    if (incoming.launchOnStartup !== undefined && incoming.launchOnStartup !== current.launchOnStartup) {
+      applyLaunchOnStartup(incoming.launchOnStartup);
     }
     saveSettings(merged);
-    if (typeof settings.autoUpdateCheck === 'boolean' && settings.autoUpdateCheck !== current.autoUpdateCheck) {
+    if (incoming.autoUpdateCheck !== undefined && incoming.autoUpdateCheck !== current.autoUpdateCheck) {
       applyAutoCheckSetting(); // reads the setting we just saved
     }
     return sanitizeSettingsForRenderer(merged);

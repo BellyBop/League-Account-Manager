@@ -3,7 +3,9 @@
 const fs = require('fs');
 const { ipcMain, BrowserWindow, dialog, shell } = require('electron');
 const channels = require('../ipcChannels');
-const { getSettings, saveSettings, writeJson, accountsPath, settingsPath } = require('../lib/store');
+const { isKnownRegion } = require('../lib/regions');
+const { getSettings, saveSettings, getAccounts, saveAccounts, writeJson, settingsPath } = require('../lib/store');
+const { buildAccountsCsv } = require('../lib/csvExport');
 const {
   buildBackupPayload,
   localBackupTargetDir,
@@ -46,6 +48,24 @@ function registerBackupIpc() {
 
     saveSettings({ ...getSettings(), localBackupFolder: filePaths[0] });
     return { ok: true, folder: filePaths[0] };
+  });
+
+  // Spreadsheet export of the account list — never includes passwords.
+  ipcMain.handle(channels.ACCOUNTS_EXPORT_CSV, async () => {
+    const win = BrowserWindow.getFocusedWindow();
+    const { canceled, filePath } = await dialog.showSaveDialog(win, {
+      title: 'Export accounts to CSV',
+      defaultPath: `league-accounts-${todayKey()}.csv`,
+      filters: [{ name: 'CSV (spreadsheet)', extensions: ['csv'] }],
+    });
+    if (canceled || !filePath) return { ok: false, error: 'CANCELED' };
+    try {
+      const accounts = getAccounts();
+      fs.writeFileSync(filePath, buildAccountsCsv(accounts), 'utf8');
+      return { ok: true, filePath, count: accounts.length };
+    } catch (e) {
+      return { ok: false, error: e.message || String(e) };
+    }
   });
 
   ipcMain.handle(channels.BACKUP_EXPORT, async () => {
@@ -104,9 +124,9 @@ function registerBackupIpc() {
     }
 
     const restored = normalizeRestoredAccounts(parsed.accounts, { resolvePassword: resolver.resolvePassword });
-    writeJson(accountsPath(), restored);
+    saveAccounts(restored);
 
-    if (parsed.defaultRegion) {
+    if (isKnownRegion(parsed.defaultRegion)) {
       writeJson(settingsPath(), { ...getSettings(), defaultRegion: parsed.defaultRegion });
     }
 

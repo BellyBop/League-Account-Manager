@@ -23,6 +23,7 @@ const channels = {
   ACCOUNTS_CLEAR_GOAL: 'accounts:clearGoal',
   ACCOUNTS_SET_PASSWORD: 'accounts:setPassword',
   ACCOUNTS_COPY_PASSWORD: 'accounts:copyPassword',
+  ACCOUNTS_EXPORT_CSV: 'accounts:exportCsv',
 
   RIOT_FETCH: 'riot:fetch',
   RIOT_REGIONS: 'riot:regions',
@@ -57,6 +58,9 @@ const channels = {
 
   APP_GET_VERSION: 'app:getVersion',
 
+  TRAY_STATUS: 'tray:status',
+  TRAY_REFRESH_ALL: 'tray:refreshAll',
+
   UPDATE_STATUS: 'update:status',
   UPDATE_GET_STATUS: 'update:getStatus',
   UPDATE_CHECK: 'update:check',
@@ -78,6 +82,7 @@ contextBridge.exposeInMainWorld('api', {
   clearAccountGoal: (id) => ipcRenderer.invoke(channels.ACCOUNTS_CLEAR_GOAL, id),
   setAccountPassword: (id, password) => ipcRenderer.invoke(channels.ACCOUNTS_SET_PASSWORD, { id, password }),
   copyAccountPassword: (id) => ipcRenderer.invoke(channels.ACCOUNTS_COPY_PASSWORD, id),
+  exportAccountsCsv: () => ipcRenderer.invoke(channels.ACCOUNTS_EXPORT_CSV),
 
   fetchAccountData: (id) => ipcRenderer.invoke(channels.RIOT_FETCH, { id }),
   getRegions: () => ipcRenderer.invoke(channels.RIOT_REGIONS),
@@ -111,6 +116,13 @@ contextBridge.exposeInMainWorld('api', {
   getActiveAccountStatus: (opts) => ipcRenderer.invoke(channels.LEAGUE_CLIENT_STATUS, opts),
 
   getAppVersion: () => ipcRenderer.invoke(channels.APP_GET_VERSION),
+
+  setTrayStatus: (status) => ipcRenderer.invoke(channels.TRAY_STATUS, status),
+  onTrayRefreshAll: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on(channels.TRAY_REFRESH_ALL, listener);
+    return () => ipcRenderer.removeListener(channels.TRAY_REFRESH_ALL, listener);
+  },
 
   getUpdateStatus: () => ipcRenderer.invoke(channels.UPDATE_GET_STATUS),
   checkForUpdate: () => ipcRenderer.invoke(channels.UPDATE_CHECK),

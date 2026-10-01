@@ -18,13 +18,23 @@ const noMatchesEl = el('noMatches');
 const keyWarningEl = el('keyWarning');
 
 let accounts = [];
-let settings = { apiKey: '', defaultRegion: 'oce', launchOnStartup: false };
+// The API key itself never reaches the renderer — only apiKeySet /
+// apiKeyFormatOk / apiKeyHint (see sanitizeSettingsForRenderer in
+// ipc/settingsIpc.js).
+let settings = { apiKeySet: false, apiKeyFormatOk: false, apiKeyHint: '', defaultRegion: 'oce', launchOnStartup: false };
 let regions = {};
 let editingId = null; // null => adding a new account
 let mastery = null;
 let searchText = '';
 let filterType = '';
-let filterRank = '';
+// Per-queue tier range, e.g. { solo: { min: 'DIAMOND', max: '' }, ... } —
+// '' means unbounded. See matchesFilters / buildFilterPanel.
+let filterRanks = emptyRankFilters();
+// Tag filter: accounts with any (or all, per filterTagMode) of these tags.
+let filterTags = [];
+let filterTagMode = 'any';
+// Tags being edited in the account modal (see setupTagEditor).
+let modalTags = [];
 let sortBy = ''; // '' = manual/drag order; see compareBySort below
 let draggedAccountId = null;
 let activeAccountStatus = null;
@@ -44,7 +54,16 @@ const ACTIVE_ACCOUNT_POLL_MS = 15000;
 async function init() {
   regions = await window.api.getRegions();
   settings = await window.api.getSettings();
-  accounts = await window.api.getAccounts();
+  // If the account list can't be read at all (e.g. the file is locked by
+  // another program and couldn't be set aside — see getAccounts in
+  // lib/store.js), say so and keep the rest of the app working, rather than
+  // leaving a blank window that ignores every click.
+  try {
+    accounts = await window.api.getAccounts();
+  } catch (e) {
+    accounts = [];
+    el('loadError').classList.remove('hidden');
+  }
   mastery = await window.api.getMastery();
   appVersion = await window.api.getAppVersion();
   await loadChampionCatalog();
@@ -53,6 +72,7 @@ async function init() {
   populateRegionSelect(el('fieldDefaultRegion'));
 
   wireEvents();
+  applyAppearance();
   applyDensity();
   applyZoomLevel(settings.zoomLevel || 0);
   render();
@@ -80,6 +100,7 @@ async function init() {
   // running on this PC who's currently signed in.
   refreshActiveAccount();
   setInterval(() => refreshActiveAccount(), ACTIVE_ACCOUNT_POLL_MS);
+  scheduleMidnightRefresh();
 
   // Auto-update: the main process pushes status as it checks / downloads a new
   // release; show a banner once one's ready to install.
@@ -163,7 +184,7 @@ function populateRegionSelect(select) {
 // that this key is unusable? Used to decide whether a refresh should even
 // attempt a network call.
 function keyFormatInvalid() {
-  return !settings.apiKey || !settings.apiKey.startsWith('RGAPI-');
+  return !settings.apiKeySet || !settings.apiKeyFormatOk;
 }
 
 // Set true the moment any Riot call succeeds (a per-account refresh, or the
@@ -191,12 +212,58 @@ function keyLooksMissing() {
 // ---------------------------------------------------------------------------
 // Rendering
 // ---------------------------------------------------------------------------
+// The queues the filter panel and rank sorts cover — keys match the rank
+// fields on account.cache (see riot.js's fetchAccountData).
+const RANK_QUEUES = [
+  { key: 'solo', label: 'Solo/Duo' },
+  { key: 'flex', label: 'Flex' },
+  { key: 'fives', label: '5s' },
+];
+// Lowest to highest, Unranked below Iron — a range filter is just two
+// indexes into this.
+const FILTER_TIERS = [
+  'UNRANKED', 'IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD',
+  'DIAMOND', 'MASTER', 'GRANDMASTER', 'CHALLENGER',
+];
+const FILTER_STORAGE_KEY = 'accountFilters';
+
+function emptyRankFilters() {
+  return { solo: { min: '', max: '' }, flex: { min: '', max: '' }, fives: { min: '', max: '' } };
+}
+
+function queueTier(account, key) {
+  return (account.cache && account.cache[key] && account.cache[key].tier) || 'UNRANKED';
+}
+
+function matchesRankFilters(account) {
+  for (const { key } of RANK_QUEUES) {
+    const { min, max } = filterRanks[key];
+    if (!min && !max) continue;
+    const idx = FILTER_TIERS.indexOf(queueTier(account, key));
+    if (min && idx < FILTER_TIERS.indexOf(min)) return false;
+    if (max && idx > FILTER_TIERS.indexOf(max)) return false;
+  }
+  return true;
+}
+
+function matchesTagFilter(account) {
+  if (!filterTags.length) return true;
+  const have = new Set(accountTags(account).map((t) => t.toLowerCase()));
+  const want = filterTags.map((t) => t.toLowerCase());
+  return filterTagMode === 'all' ? want.every((t) => have.has(t)) : want.some((t) => have.has(t));
+}
+
+function activeFilterCount() {
+  let n = filterType ? 1 : 0;
+  if (filterTags.length) n += 1;
+  for (const { key } of RANK_QUEUES) if (filterRanks[key].min || filterRanks[key].max) n += 1;
+  return n;
+}
+
 function matchesFilters(account) {
   if (filterType && account.label !== filterType) return false;
-  if (filterRank) {
-    const tier = (account.cache && account.cache.solo && account.cache.solo.tier) || 'UNRANKED';
-    if (tier !== filterRank) return false;
-  }
+  if (!matchesRankFilters(account)) return false;
+  if (!matchesTagFilter(account)) return false;
   if (!searchText) return true;
   const region = (regions[account.region] && regions[account.region].label) || account.region || '';
   const haystack = [
@@ -206,8 +273,183 @@ function matchesFilters(account) {
     account.loginUsername,
     account.notes,
     region,
+    ...accountTags(account),
   ].join(' ').toLowerCase();
   return haystack.includes(searchText);
+}
+
+// Filter choices are a per-viewer convenience, so they're remembered in
+// localStorage — wrapped, since a missing/blocked store just means defaults.
+function loadSavedFilters() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(FILTER_STORAGE_KEY) || 'null');
+    if (!saved) return;
+    filterType = typeof saved.type === 'string' ? saved.type : '';
+    filterTags = normalizeTagList(saved.tags);
+    filterTagMode = saved.tagMode === 'all' ? 'all' : 'any';
+    for (const { key } of RANK_QUEUES) {
+      const r = (saved.ranks && saved.ranks[key]) || {};
+      filterRanks[key] = {
+        min: FILTER_TIERS.includes(r.min) ? r.min : '',
+        max: FILTER_TIERS.includes(r.max) ? r.max : '',
+      };
+    }
+  } catch (e) {
+    // Fall back to no filters.
+  }
+}
+
+function saveFilters() {
+  try {
+    localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify({ type: filterType, ranks: filterRanks, tags: filterTags, tagMode: filterTagMode }));
+  } catch (e) {
+    // Not persisted this time — the filters still apply for this session.
+  }
+}
+
+function tierSelect(value, anyLabel, onChange) {
+  const select = document.createElement('select');
+  select.className = 'filter-select';
+  const any = new Option(anyLabel, '');
+  select.appendChild(any);
+  for (const tier of FILTER_TIERS) select.appendChild(new Option(titleCase(tier), tier));
+  select.value = value;
+  select.addEventListener('change', () => onChange(select.value));
+  return select;
+}
+
+// One row per ranked queue: "Solo/Duo  [Any ▾] to [Any ▾]". Rebuilt on reset
+// so every select reflects the cleared state.
+function buildFilterRankRows() {
+  const rows = el('filterRankRows');
+  rows.innerHTML = '';
+  for (const { key, label } of RANK_QUEUES) {
+    const row = document.createElement('div');
+    row.className = 'filter-row';
+    const name = document.createElement('span');
+    name.className = 'filter-row-label';
+    name.textContent = label;
+    const update = (bound) => (value) => {
+      filterRanks[key][bound] = value;
+      saveFilters();
+      render();
+    };
+    const min = tierSelect(filterRanks[key].min, 'Lowest', update('min'));
+    const max = tierSelect(filterRanks[key].max, 'Highest', update('max'));
+    min.setAttribute('aria-label', `${label} minimum rank`);
+    max.setAttribute('aria-label', `${label} maximum rank`);
+    const to = document.createElement('span');
+    to.className = 'filter-to';
+    to.textContent = 'to';
+    row.append(name, min, to, max);
+    rows.appendChild(row);
+  }
+}
+
+// Every tag in use (first spelling wins, case-insensitively), most-used
+// first, plus any tag still selected in the filter so it can be cleared even
+// after the last account using it drops it.
+function allTagsInUse() {
+  const counts = new Map();
+  for (const account of accounts) {
+    for (const tag of accountTags(account)) {
+      const key = tag.toLowerCase();
+      const entry = counts.get(key) || { tag, count: 0 };
+      entry.count += 1;
+      counts.set(key, entry);
+    }
+  }
+  for (const tag of filterTags) {
+    if (!counts.has(tag.toLowerCase())) counts.set(tag.toLowerCase(), { tag, count: 0 });
+  }
+  return [...counts.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag)).map((e) => e.tag);
+}
+
+function isTagFiltered(tag) {
+  return filterTags.some((t) => t.toLowerCase() === tag.toLowerCase());
+}
+
+function toggleTagFilter(tag) {
+  filterTags = isTagFiltered(tag)
+    ? filterTags.filter((t) => t.toLowerCase() !== tag.toLowerCase())
+    : [...filterTags, tag];
+  saveFilters();
+  render();
+}
+
+// Rebuilt on every render(), since tags come and go as accounts are edited.
+function buildFilterTagRow() {
+  const row = el('filterTagRow');
+  row.innerHTML = '';
+  const tags = allTagsInUse();
+  if (!tags.length) {
+    const empty = document.createElement('span');
+    empty.className = 'filter-tag-empty';
+    empty.textContent = 'No tags yet — add some when editing an account.';
+    row.appendChild(empty);
+  }
+  for (const tag of tags) {
+    row.appendChild(tagChip(tag, { pressed: isTagFiltered(tag), onClick: () => toggleTagFilter(tag) }));
+  }
+  for (const btn of [el('filterTagModeAny'), el('filterTagModeAll')]) {
+    btn.setAttribute('aria-checked', String(btn.dataset.mode === filterTagMode));
+    btn.tabIndex = btn.dataset.mode === filterTagMode ? 0 : -1;
+  }
+}
+
+function setFilterPanelOpen(open) {
+  el('filterPanel').classList.toggle('hidden', !open);
+  el('filterBtn').setAttribute('aria-expanded', String(open));
+  if (open) el('filterType').focus();
+}
+
+function setupFilterPanel() {
+  loadSavedFilters();
+  el('filterType').value = filterType;
+  buildFilterRankRows();
+
+  el('filterBtn').addEventListener('click', () => {
+    setFilterPanelOpen(el('filterPanel').classList.contains('hidden'));
+  });
+  el('filterType').addEventListener('change', (e) => {
+    filterType = e.target.value;
+    saveFilters();
+    render();
+  });
+  for (const btn of [el('filterTagModeAny'), el('filterTagModeAll')]) {
+    btn.addEventListener('click', () => {
+      filterTagMode = btn.dataset.mode;
+      saveFilters();
+      render();
+    });
+    btn.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      e.preventDefault();
+      const other = btn.id === 'filterTagModeAny' ? el('filterTagModeAll') : el('filterTagModeAny');
+      other.click();
+      other.focus();
+    });
+  }
+  el('filterResetBtn').addEventListener('click', () => {
+    filterType = '';
+    filterTags = [];
+    filterTagMode = 'any';
+    filterRanks = emptyRankFilters();
+    el('filterType').value = '';
+    buildFilterRankRows();
+    saveFilters();
+    render();
+  });
+  // Close on an outside click or Escape, like any other popover.
+  document.addEventListener('mousedown', (e) => {
+    if (!el('filterPanel').classList.contains('hidden') && !e.target.closest('.filter-wrap')) setFilterPanelOpen(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !el('filterPanel').classList.contains('hidden')) {
+      setFilterPanelOpen(false);
+      el('filterBtn').focus();
+    }
+  });
 }
 
 // Same tier/division ladder as lib/rank.js's rankValue (duplicated here
@@ -222,22 +464,69 @@ const RANK_SORT_DIVISION_ORDER = { IV: 0, III: 1, II: 2, I: 3 };
 // Unranked (or a still-loading account with no cache yet) sorts as lower
 // than Iron IV, so "Rank: High to Low" doesn't scatter them through the
 // middle of the list.
-function rankSortValue(account) {
-  const solo = account.cache && account.cache.solo;
-  if (!solo) return -1;
-  const tierIdx = RANK_SORT_TIER_ORDER.indexOf(solo.tier);
+function rankSortValue(account, key = 'solo') {
+  const rank = account.cache && account.cache[key];
+  if (!rank) return -1;
+  const tierIdx = RANK_SORT_TIER_ORDER.indexOf(rank.tier);
   if (tierIdx === -1) return -1;
-  if (tierIdx >= RANK_SORT_TIER_ORDER.indexOf('MASTER')) return tierIdx * 400 + solo.lp;
-  return tierIdx * 400 + (RANK_SORT_DIVISION_ORDER[solo.rank] || 0) * 100 + solo.lp;
+  if (tierIdx >= RANK_SORT_TIER_ORDER.indexOf('MASTER')) return tierIdx * 400 + rank.lp;
+  return tierIdx * 400 + (RANK_SORT_DIVISION_ORDER[rank.rank] || 0) * 100 + rank.lp;
 }
 
 function compareBySort(a, b) {
   switch (sortBy) {
     case 'rank-desc': return rankSortValue(b) - rankSortValue(a);
     case 'rank-asc': return rankSortValue(a) - rankSortValue(b);
+    case 'flex-desc': return rankSortValue(b, 'flex') - rankSortValue(a, 'flex');
+    case 'flex-asc': return rankSortValue(a, 'flex') - rankSortValue(b, 'flex');
+    case 'fives-desc': return rankSortValue(b, 'fives') - rankSortValue(a, 'fives');
+    case 'fives-asc': return rankSortValue(a, 'fives') - rankSortValue(b, 'fives');
     case 'label-asc': return (a.label || '').localeCompare(b.label || '');
     case 'label-desc': return (b.label || '').localeCompare(a.label || '');
     default: return 0; // manual order — stable sort leaves drag-order untouched
+  }
+}
+
+// A textarea counts as a draft only if the user actually typed in it (its
+// value differs from what it was rendered with — dataset.base, set in
+// buildNotes). If the saved notes changed elsewhere since then (Edit dialog,
+// backup restore), the saved version wins: comparing against the reloaded
+// notes instead would put the old text back and a later "Save notes" would
+// overwrite the newer notes with it.
+function captureNoteDrafts() {
+  const drafts = [];
+  for (const textarea of cardsEl.querySelectorAll('.notes-block textarea')) {
+    const card = textarea.closest('[data-id]');
+    if (!card) continue;
+    const account = accounts.find((a) => a.id === card.dataset.id);
+    const base = textarea.dataset.base || '';
+    const changedElsewhere = !account || (account.notes || '') !== base;
+    const typed = textarea.value !== base;
+    const focused = document.activeElement === textarea;
+    const keepValue = typed && !changedElsewhere;
+    if (keepValue || focused) {
+      drafts.push({
+        id: card.dataset.id,
+        value: keepValue ? textarea.value : null,
+        focused,
+        start: textarea.selectionStart,
+        end: textarea.selectionEnd,
+      });
+    }
+  }
+  return drafts;
+}
+
+function restoreNoteDrafts(drafts) {
+  for (const d of drafts) {
+    const card = cardsEl.querySelector(`[data-id="${CSS.escape(d.id)}"]`);
+    const textarea = card && card.querySelector('.notes-block textarea');
+    if (!textarea) continue;
+    if (d.value !== null) textarea.value = d.value;
+    if (d.focused) {
+      textarea.focus();
+      try { textarea.setSelectionRange(d.start, d.end); } catch (e) { /* not a text field */ }
+    }
   }
 }
 
@@ -254,6 +543,10 @@ function render() {
       return favDiff !== 0 ? favDiff : compareBySort(a, b);
     });
 
+  // Every card is rebuilt below, so capture any note being typed (and where
+  // the cursor was) first, and put it back afterwards — a refresh finishing
+  // mid-sentence mustn't throw the text away.
+  const drafts = captureNoteDrafts();
   cardsEl.innerHTML = '';
   emptyStateEl.classList.toggle('hidden', accounts.length !== 0);
   noMatchesEl.classList.toggle('hidden', accounts.length === 0 || visible.length !== 0);
@@ -261,6 +554,14 @@ function render() {
   for (const account of visible) {
     cardsEl.appendChild(buildCard(account));
   }
+  restoreNoteDrafts(drafts);
+
+  const filterCount = activeFilterCount();
+  el('filterCount').textContent = filterCount;
+  el('filterCount').classList.toggle('hidden', filterCount === 0);
+  el('filterBtn').classList.toggle('filtering', filterCount > 0);
+  el('filterMatchCount').textContent = `Showing ${visible.length} of ${accounts.length}`;
+  buildFilterTagRow();
 
   renderRosterDistribution();
   renderActiveAccount();
@@ -295,7 +596,7 @@ function renderRosterDistribution() {
     if (!counts[tier]) continue;
     const chip = document.createElement('span');
     chip.className = `roster-chip tier-${tier}`;
-    chip.innerHTML = `<span class="tier">${counts[tier]}</span> ${titleCase(tier)}`;
+    chip.innerHTML = `<span class="tier">${counts[tier]}</span> ${escapeHtml(titleCase(tier))}`;
     chipsEl.appendChild(chip);
   }
 }
@@ -373,6 +674,8 @@ function buildCard(account) {
   favBtn.className = 'fav-btn';
   favBtn.textContent = account.favorite ? '⭐' : '☆';
   favBtn.title = account.favorite ? 'Unfavorite' : 'Favorite (pins to the top)';
+  favBtn.setAttribute('aria-label', favBtn.title);
+  favBtn.setAttribute('aria-pressed', String(Boolean(account.favorite)));
   favBtn.addEventListener('click', () => toggleFavorite(account));
   head.appendChild(favBtn);
 
@@ -392,8 +695,21 @@ function buildCard(account) {
     <div class="card-sub">${subLine(account, data)}</div>
     ${metaLine(account)}
   `;
+  const tags = accountTags(account);
+  if (tags.length) {
+    // Clicking a tag filters the list to it (click again to clear).
+    const tagRow = document.createElement('div');
+    tagRow.className = 'card-tags';
+    for (const tag of tags) {
+      const chip = tagChip(tag, { pressed: isTagFiltered(tag), onClick: () => toggleTagFilter(tag) });
+      chip.title = isTagFiltered(tag) ? `Stop filtering by "${tag}"` : `Show only accounts tagged "${tag}"`;
+      tagRow.appendChild(chip);
+    }
+    identity.appendChild(tagRow);
+  }
   const ignEl = identity.querySelector('.card-ign');
   ignEl.addEventListener('click', () => copyRiotId(account, data, ignEl));
+  makeKeyboardClickable(ignEl, 'Copy Riot ID');
   head.appendChild(identity);
 
   const headActions = document.createElement('div');
@@ -408,6 +724,8 @@ function buildCard(account) {
   editBtn.title = 'Edit';
   const delBtn = button('🗑', 'btn btn-danger btn-small', () => deleteAccount(account.id));
   delBtn.title = 'Delete';
+  // The visible labels are emoji/symbols — give each a real accessible name.
+  for (const b of [opggBtn, signInBtn, refreshBtn, editBtn, delBtn]) b.setAttribute('aria-label', b.title);
   headActions.append(opggBtn, signInBtn);
   // Only shown once a password's actually saved for this account — nothing
   // to copy otherwise. Paste username (🔑 above), tab to the password
@@ -415,6 +733,7 @@ function buildCard(account) {
   if (account.hasPassword) {
     const pwBtn = button('🔒', 'btn btn-ghost btn-small', (e) => copyAccountPassword(account.id, e.currentTarget));
     pwBtn.title = 'Copy saved password';
+    pwBtn.setAttribute('aria-label', pwBtn.title);
     headActions.appendChild(pwBtn);
   }
   headActions.append(refreshBtn, editBtn, delBtn);
@@ -441,7 +760,8 @@ function buildCard(account) {
   }
 
   if (data) {
-    card.appendChild(buildRankRow(data, account));
+    card.appendChild(buildRankRow(data));
+    card.appendChild(todayBadge(account));
     const goalBlock = buildGoalBlock(account);
     if (goalBlock) card.appendChild(goalBlock);
     const lpBlock = buildLastLpBlock(account);
@@ -512,10 +832,12 @@ async function copyRiotId(account, data, el) {
   }
 }
 
+// Returns HTML (it's interpolated into the card's innerHTML), so the stored
+// region — which an imported backup could have set to anything — is escaped.
 function subLine(account, data) {
-  const region = (regions[account.region] && regions[account.region].label) || account.region;
+  const region = escapeHtml((regions[account.region] && regions[account.region].label) || account.region || '');
   if (data && data.summonerLevel) {
-    return `Level ${data.summonerLevel} · ${region}`;
+    return `Level ${escapeHtml(String(data.summonerLevel))} · ${region}`;
   }
   return region;
 }
@@ -528,58 +850,185 @@ function metaLine(account) {
   return `<div class="card-meta">${parts.join(' · ')}</div>`;
 }
 
-function buildRankRow(data, account) {
+function buildRankRow(data) {
   const row = document.createElement('div');
   row.className = 'rank-row';
   row.appendChild(rankBadge('Solo/Duo', data.solo));
   row.appendChild(rankBadge('Flex', data.flex));
-  row.appendChild(soloTodayBadge(account));
+  row.appendChild(rankBadge('5s', data.fives));
   return row;
 }
 
-// Combines two different data sources into one "Solo Today" block: the W/L
-// count is rebuilt from real match history (see ensureTodayMatches) and is
-// always a complete picture of the day, while the Net LP line is a running
-// total of only the games this app was actually open to capture live (see
-// lib/lpLog.js) — so it can undercount on a day the app wasn't running the
-// whole time. Shown together since they're both "how'd today go," but kept
-// visually distinct (LP as a smaller sub-line) so that difference in
-// completeness doesn't get lost.
-function soloTodayBadge(account) {
+// The ranked queues the "Today" badge has a tab for — keys match
+// TODAY_QUEUE_KEYS in lib/rank.js.
+const TODAY_TABS = [
+  { key: 'solo', label: 'Solo', name: 'Ranked Solo/Duo' },
+  { key: 'flex', label: 'Flex', name: 'Ranked Flex' },
+  { key: 'fives', label: '5s', name: 'Ranked 5s' },
+];
+
+// Which tab each card has selected, by account id. Kept outside the card so
+// it survives render() rebuilding every card from scratch.
+const todayTabByAccount = new Map();
+
+// Combines two different data sources into one "Today" block per ranked
+// queue: the W/L count is rebuilt from real match history (see
+// ensureTodayMatches) and is always a complete picture of the day, while the
+// Net LP line is a running total of only the games this app was actually
+// open to capture live (see lib/lpLog.js) — so it can undercount on a day the
+// app wasn't running the whole time. Shown together since they're both
+// "how'd today go," but kept visually distinct (LP as a smaller sub-line) so
+// that difference in completeness doesn't get lost.
+function todayBadge(account) {
   const badge = document.createElement('div');
-  badge.className = 'rank-badge wl-badge';
-  badge.innerHTML = `
-    <span class="queue">Solo Today</span>
-    ${formatSoloWinLossToday(account.sessionLP)}
-    ${formatNetLpToday(account.netLpToday)}
-  `;
-  badge.title = 'W/L is every ranked Solo/Duo game played today. Net LP only counts games this app was open to see start-to-finish on this PC.';
+  badge.className = 'today-strip';
+
+  const label = document.createElement('span');
+  label.className = 'today-label';
+  label.textContent = 'Today';
+
+  const tabs = document.createElement('div');
+  tabs.className = 'today-tabs';
+  tabs.setAttribute('role', 'tablist');
+  tabs.setAttribute('aria-label', 'Today, by queue');
+  const body = document.createElement('div');
+  body.className = 'today-body';
+  body.id = `today-panel-${account.id}`;
+  body.setAttribute('role', 'tabpanel');
+
+  const select = (key, focus) => {
+    todayTabByAccount.set(account.id, key);
+    const tab = TODAY_TABS.find((t) => t.key === key);
+    for (const btn of tabs.children) {
+      const active = btn.dataset.key === key;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+      // Roving tabindex: only the selected tab is a Tab stop; arrows move.
+      btn.tabIndex = active ? 0 : -1;
+      if (active) {
+        body.setAttribute('aria-labelledby', btn.id);
+        if (focus) btn.focus();
+      }
+    }
+    // Numbers from an earlier day (the app ran past midnight with no
+    // refresh since) read as an empty day, not as today's.
+    // W/L only exists after a successful Riot refresh, so a stale one (no
+    // refresh since midnight — e.g. an expired API key) reads as an empty
+    // day. Net LP needs no API call: the main process rebuilds it for today
+    // from the LP the League Client captured, so it's always shown.
+    const wl = todayDataIsCurrent(account) ? todayWinLossFor(account.sessionLP, key) : { wins: 0, losses: 0 };
+    const net = todayNetLpFor(account.netLpToday, key);
+    // Accent follows the day's LP when any was tracked, else its W/L.
+    const trend = net && net.gamesCounted ? net.total : wl ? wl.wins - wl.losses : 0;
+    badge.classList.toggle('today-up', trend > 0);
+    badge.classList.toggle('today-down', trend < 0);
+    body.innerHTML = `
+      ${formatWinLossToday(wl)}
+      ${formatNetLpToday(net)}
+    `;
+    badge.title = `W/L is every ${tab.name} game played today. Net LP only counts games this app was open to see start-to-finish on this PC.`;
+  };
+
+  for (const tab of TODAY_TABS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'today-tab';
+    btn.setAttribute('role', 'tab');
+    btn.id = `today-tab-${account.id}-${tab.key}`;
+    btn.setAttribute('aria-controls', body.id);
+    btn.dataset.key = tab.key;
+    btn.textContent = tab.label;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      select(tab.key);
+    });
+    tabs.appendChild(btn);
+  }
+
+  tabs.addEventListener('keydown', (e) => {
+    const keys = TODAY_TABS.map((t) => t.key);
+    const current = keys.indexOf(todayTabByAccount.get(account.id) || 'solo');
+    let next = null;
+    if (e.key === 'ArrowRight') next = (current + 1) % keys.length;
+    else if (e.key === 'ArrowLeft') next = (current - 1 + keys.length) % keys.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = keys.length - 1;
+    if (next == null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    select(keys[next], true);
+  });
+
+  const head = document.createElement('div');
+  head.className = 'today-head';
+  head.append(label, tabs);
+  const playtime = playtimeTodayText(account);
+  if (playtime) {
+    const pt = document.createElement('span');
+    pt.className = 'today-playtime';
+    pt.textContent = `⏱ ${playtime}`;
+    pt.title = 'Time in games today, any queue — counted from match history on each refresh';
+    head.appendChild(pt);
+  }
+  badge.append(head, body);
+  select(todayTabByAccount.get(account.id) || 'solo');
   return badge;
 }
 
-function formatSoloWinLossToday(sessionLP) {
-  if (!sessionLP || sessionLP.soloWins == null || sessionLP.soloLosses == null) {
+// sessionLP saved before Flex/5s were tracked is { soloWins, soloLosses } —
+// still readable as the Solo tab until the next refresh rewrites it.
+function todayWinLossFor(sessionLP, key) {
+  if (!sessionLP) return null;
+  if (sessionLP[key]) return sessionLP[key];
+  if (key === 'solo' && sessionLP.soloWins != null) return { wins: sessionLP.soloWins, losses: sessionLP.soloLosses };
+  return null;
+}
+
+// Same fallback for netLpToday saved as a single Solo-only total.
+function todayNetLpFor(netLpToday, key) {
+  if (!netLpToday) return null;
+  if (netLpToday[key]) return netLpToday[key];
+  if (key === 'solo' && typeof netLpToday.total === 'number') return netLpToday;
+  return null;
+}
+
+// Stored numbers end up inside innerHTML below, and a stored account can
+// come from a backup file — so anything that isn't a real number becomes
+// null/0 here rather than being interpolated as-is.
+function finiteOrNull(v) {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
+
+function formatWinLossToday(wl) {
+  const wins = wl ? finiteOrNull(wl.wins) : null;
+  const losses = wl ? finiteOrNull(wl.losses) : null;
+  if (wins == null || losses == null) {
     return '<span class="wl-big">&nbsp;</span>';
   }
-  if (sessionLP.soloWins === 0 && sessionLP.soloLosses === 0) {
+  if (wins === 0 && losses === 0) {
     return '<span class="wl-big wl-empty">No games today</span>';
   }
-  return `<span class="wl-big"><span class="w">${sessionLP.soloWins}W</span> <span class="l">${sessionLP.soloLosses}L</span></span>`;
+  return `<span class="wl-big"><span class="w">${wins}W</span> <span class="l">${losses}L</span></span>`;
 }
 
 function formatNetLpToday(net) {
+  const promotions = (net && finiteOrNull(net.promotions)) || 0;
+  const demotions = (net && finiteOrNull(net.demotions)) || 0;
+  const remakes = (net && finiteOrNull(net.remakes)) || 0;
+  const gamesCounted = (net && finiteOrNull(net.gamesCounted)) || 0;
+  const total = (net && finiteOrNull(net.total)) || 0;
   const notes = [];
-  if (net && net.promotions) notes.push(`${net.promotions} promo`);
-  if (net && net.demotions) notes.push(`${net.demotions} demo`);
-  if (net && net.remakes) notes.push(`${net.remakes} remake`);
+  if (promotions) notes.push(`${promotions} promo`);
+  if (demotions) notes.push(`${demotions} demo`);
+  if (remakes) notes.push(`${remakes} remake`);
 
-  if (!net || (net.gamesCounted === 0 && notes.length === 0)) {
+  if (!net || (gamesCounted === 0 && notes.length === 0)) {
     return '<span class="lp-sub lp-empty">No LP tracked</span>';
   }
 
-  const sign = net.total > 0 ? '+' : '';
-  const cls = net.total > 0 ? 'gain' : net.total < 0 ? 'drop' : '';
-  return `<span class="lp-sub ${cls}">${sign}${net.total} LP${notes.length ? ' · ' + notes.join(', ') : ''}</span>`;
+  const sign = total > 0 ? '+' : '';
+  const cls = total > 0 ? 'gain' : total < 0 ? 'drop' : '';
+  return `<span class="lp-sub ${cls}">${sign}${total} LP${notes.length ? ' · ' + notes.join(', ') : ''}</span>`;
 }
 
 function buildGoalBlock(account) {
@@ -590,7 +1039,7 @@ function buildGoalBlock(account) {
   let status;
   if (progress.reached) {
     status = 'Reached!';
-  } else if (progress.lpToGo != null) {
+  } else if (finiteOrNull(progress.lpToGo) != null) {
     status = `${progress.lpToGo.toLocaleString()} LP to go`;
   } else {
     status = 'Unranked';
@@ -608,8 +1057,8 @@ function buildGoalBlock(account) {
   return block;
 }
 
-// Real per-game LP change for this account's most recent ranked Solo/Duo
-// game, sourced from the LCU (see computeRankedLpDelta in
+// Real per-game LP change for this account's most recent ranked (Solo/Duo,
+// Flex or 5s) game, sourced from the LCU (see computeRankedLpDelta in
 // lib/leagueClientApi.js) — only populated while this PC was signed into
 // this account for that game's EndOfGame transition, so most cards won't
 // have one.
@@ -618,20 +1067,26 @@ function buildLastLpBlock(account) {
   if (!delta) return null;
 
   const block = document.createElement('div');
+  const prefix = `Last ${lpDeltaQueueName(delta)} game:`;
   let text;
   let cls = 'last-lp';
+  // A malformed record (old or restored) must never throw — that would take
+  // down render() and with it every card. Anything unreadable is skipped.
+  const lpChange = finiteOrNull(delta.lpChange);
   if (delta.remake) {
-    text = 'Last game: remake, no LP change';
-  } else if (delta.promoted) {
-    text = `Last game: Promoted to ${titleCase(delta.post.tier)} ${delta.post.division}!`;
+    text = `${prefix} remake, no LP change`;
+  } else if (delta.promoted && delta.post) {
+    text = `${prefix} Promoted to ${rankLabel(delta.post)}!`;
     cls += ' win';
-  } else if (delta.demoted) {
-    text = `Last game: Demoted to ${titleCase(delta.post.tier)} ${delta.post.division}`;
+  } else if (delta.demoted && delta.post) {
+    text = `${prefix} Demoted to ${rankLabel(delta.post)}`;
     cls += ' loss';
+  } else if (lpChange != null) {
+    const sign = lpChange > 0 ? '+' : '';
+    text = `${prefix} ${sign}${lpChange} LP`;
+    cls += lpChange > 0 ? ' win' : lpChange < 0 ? ' loss' : '';
   } else {
-    const sign = delta.lpChange > 0 ? '+' : '';
-    text = `Last game: ${sign}${delta.lpChange} LP`;
-    cls += delta.lpChange > 0 ? ' win' : delta.lpChange < 0 ? ' loss' : '';
+    return null;
   }
   block.className = cls;
   block.textContent = `${text} · ${timeAgo(delta.capturedAt)}`;
@@ -683,6 +1138,7 @@ function buildInventoryBlock(account) {
         item.classList.add('inv-clickable');
         item.title = 'Show owned champions';
         item.addEventListener('click', () => openCollectionModal(account, 'champions'));
+        makeKeyboardClickable(item, item.title);
       }
       block.appendChild(item);
     }
@@ -692,6 +1148,7 @@ function buildInventoryBlock(account) {
       item.classList.add('inv-clickable');
       item.title = 'Show owned skins';
       item.addEventListener('click', () => openCollectionModal(account, 'skins'));
+      makeKeyboardClickable(item, item.title);
       block.appendChild(item);
     }
   }
@@ -842,17 +1299,24 @@ function closeCollectionModal() {
   collectionState = null;
 }
 
+// Master and above have no divisions (Riot still reports them as "I") —
+// APEX_TIERS is declared with the goal-form helpers further down.
 function rankBadge(queueLabel, rank) {
   const badge = document.createElement('div');
   const tier = rank ? rank.tier : 'UNRANKED';
   badge.className = `rank-badge tier-${tier}`;
   if (rank) {
-    const total = rank.wins + rank.losses;
-    const wr = total ? Math.round((rank.wins / total) * 100) : 0;
+    // Riot-supplied values — escaped like everything else that goes into
+    // innerHTML, even though they're normally just tier names and numbers.
+    const wins = Number(rank.wins) || 0;
+    const losses = Number(rank.losses) || 0;
+    const total = wins + losses;
+    const wr = total ? Math.round((wins / total) * 100) : 0;
+    const division = APEX_TIERS.includes(rank.tier) || !rank.rank ? '' : ' ' + rank.rank;
     badge.innerHTML = `
-      <span class="queue">${queueLabel}</span>
-      <span class="tier">${titleCase(rank.tier)} ${rank.rank} · ${rank.lp} LP</span>
-      <span class="wl">${rank.wins}W ${rank.losses}L · ${wr}% WR</span>
+      <span class="queue">${escapeHtml(queueLabel)}</span>
+      <span class="tier">${escapeHtml(titleCase(rank.tier) + division)} · ${Number(rank.lp) || 0} LP</span>
+      <span class="wl">${wins}W ${losses}L · ${wr}% WR</span>
     `;
   } else {
     badge.innerHTML = `
@@ -866,8 +1330,7 @@ function rankBadge(queueLabel, rank) {
 
 // Riot queue IDs -> human-readable names. This list isn't fetched by queue at
 // all (it's just the 5 most recent matches, any queue), so games here can
-// easily include Flex/ARAM/Normals that don't count toward Solo W/L Today.
-const RANKED_SOLO_QUEUE_ID = 420;
+// easily include ARAM/Normals that don't count toward any "Today" tab.
 const QUEUE_NAMES = {
   420: 'Ranked Solo/Duo',
   440: 'Ranked Flex',
@@ -879,12 +1342,18 @@ const QUEUE_NAMES = {
   1700: 'Arena',
 };
 
+// Ranked 5s has no published queue ID — the main process learns it from a
+// captured 5s game and saves it in settings (see lib/todayMatches.js).
+function queueName(queueId) {
+  if (settings && Array.isArray(settings.fivesQueueIds) && settings.fivesQueueIds.includes(queueId)) return 'Ranked 5s';
+  return QUEUE_NAMES[queueId] || 'Other queue';
+}
+
 function buildGames(data) {
   const block = document.createElement('div');
   block.className = 'games-block';
   block.innerHTML = `
     <div class="section-title">Last 5 games</div>
-    <div class="games-hint">Any queue — only Ranked Solo/Duo counts toward Solo W/L Today, and remakes never count.</div>
   `;
 
   if (!data.games || data.games.length === 0) {
@@ -898,12 +1367,15 @@ function buildGames(data) {
   const row = document.createElement('div');
   row.className = 'games-row';
   for (const g of data.games) {
-    const isSolo = g.queueId === RANKED_SOLO_QUEUE_ID;
-    const queueLabel = QUEUE_NAMES[g.queueId] || 'Other queue';
+    const isSolo = g.queueId === 420;
+    // Solo/Duo, Flex and learned 5s games all count toward a Today tab —
+    // only games from other queues are dimmed.
+    const tracked = isSolo || g.queueId === 440 || queueName(g.queueId) === 'Ranked 5s';
+    const queueLabel = queueName(g.queueId);
     const resultLabel = g.remake ? 'Remake' : g.win ? 'Win' : 'Loss';
 
     const cell = document.createElement('div');
-    cell.className = g.remake ? 'game remake' : `game ${g.win ? 'win' : 'loss'}${isSolo ? '' : ' other-queue'}`;
+    cell.className = g.remake ? 'game remake' : `game ${g.win ? 'win' : 'loss'}${tracked ? '' : ' other-queue'}`;
     cell.title = `${g.championName} · ${queueLabel} · ${resultLabel}${g.remake ? ' (excluded from ranked W/L)' : ''} · ${g.kills}/${g.deaths}/${g.assists}`;
 
     const img = document.createElement('img');
@@ -939,6 +1411,7 @@ function buildNotes(account) {
 
   const textarea = document.createElement('textarea');
   textarea.value = account.notes || '';
+  textarea.dataset.base = textarea.value; // what "unchanged" means — see captureNoteDrafts
   textarea.placeholder = 'Add notes about this account…';
   block.appendChild(textarea);
 
@@ -949,6 +1422,7 @@ function buildNotes(account) {
   saved.textContent = '✓ Saved';
   const saveBtn = button('Save notes', 'btn btn-ghost btn-small', async () => {
     account.notes = textarea.value;
+    textarea.dataset.base = textarea.value; // now the saved version — see captureNoteDrafts
     await window.api.updateAccount(account.id, { notes: textarea.value });
     saved.classList.add('show');
     setTimeout(() => saved.classList.remove('show'), 1500);
@@ -980,6 +1454,10 @@ async function refreshOne(id) {
     account.sessionLP = result.sessionLP;
     account.goalProgress = result.goalProgress;
     account.netLpToday = result.netLpToday;
+    account.playtimeToday = result.playtimeToday;
+    // The main process may have just learned a Ranked 5s queue ID — pick it
+    // up now rather than at the next launch (labels/dimming in Last 5 games).
+    if (Array.isArray(result.fivesQueueIds)) settings.fivesQueueIds = result.fivesQueueIds;
     account._error = null;
     // A success is proof the key is live — this alone drops the banner (see
     // keyLooksMissing), so stale per-account "expired" errors elsewhere no
@@ -1199,7 +1677,7 @@ async function runActiveAccountRefresh(forceInventory) {
     schedulePostGameRefresh(activeAccountStatus.matchedAccountId);
   }
 
-  // Real per-game LP change for a ranked Solo/Duo game that just ended (see
+  // Real per-game LP change for a ranked (Solo/Duo, Flex or 5s) game that just ended (see
   // computeRankedLpDelta in lib/leagueClientApi.js) — the main process has
   // already persisted it onto the matched account, so pull a fresh copy of
   // the accounts list to pick that up and show it on the card, in addition
@@ -1214,11 +1692,28 @@ async function runActiveAccountRefresh(forceInventory) {
 }
 
 function formatLpDeltaFlash(delta) {
-  if (delta.remake) return 'Remake — no LP change';
-  if (delta.promoted) return `Promoted! ${titleCase(delta.post.tier)} ${delta.post.division}`;
-  if (delta.demoted) return `Demoted to ${titleCase(delta.post.tier)} ${delta.post.division}`;
-  const sign = delta.lpChange > 0 ? '+' : '';
-  return `${sign}${delta.lpChange} LP`;
+  const queue = `${lpDeltaQueueName(delta)}: `;
+  if (delta.remake) return `${queue}Remake — no LP change`;
+  if (delta.promoted && delta.post) return `${queue}Promoted! ${rankLabel(delta.post)}`;
+  if (delta.demoted && delta.post) return `${queue}Demoted to ${rankLabel(delta.post)}`;
+  const lpChange = finiteOrNull(delta.lpChange);
+  if (lpChange == null) return `${queue}Game recorded`;
+  const sign = lpChange > 0 ? '+' : '';
+  return `${queue}${sign}${lpChange} LP`;
+}
+
+// "Gold II", "Master" — from an LCU ranked snapshot ({ tier, division }).
+function rankLabel(r) {
+  const tier = typeof r.tier === 'string' ? titleCase(r.tier) : 'Unknown';
+  return APEX_TIERS.includes(r.tier) || typeof r.division !== 'string' ? tier : `${tier} ${r.division}`;
+}
+
+// Which ranked queue an LP change came from, for labelling it. Entries
+// logged before Flex/5s were tracked have no `queue` — back then only
+// Solo/Duo was ever captured, so that's what they are.
+const LP_QUEUE_NAMES = { solo: 'Solo/Duo', flex: 'Flex', fives: '5s' };
+function lpDeltaQueueName(delta) {
+  return LP_QUEUE_NAMES[(delta && delta.queue) || 'solo'] || 'Ranked';
 }
 
 function flashActiveAccountNote(text) {
@@ -1243,7 +1738,82 @@ function schedulePostGameRefresh(accountId) {
   }, POST_GAME_REFRESH_DELAY_MS);
 }
 
+// What the tray icon shows: the signed-in account and its day so far (all
+// ranked queues together). Only sent when it actually changes.
+let lastTrayStatus = '';
+function pushTrayStatus() {
+  const status = activeAccountStatus;
+  let signedIn = null;
+  let today = null;
+  if (status && status.signedIn) {
+    signedIn = status.matchedLabel ? `${status.ign} (${status.matchedLabel})` : status.ign;
+    const account = status.matchedAccountId && accounts.find((a) => a.id === status.matchedAccountId);
+    if (account) today = trayTodayText(account);
+  }
+  const payload = JSON.stringify({ signedIn, today });
+  if (payload === lastTrayStatus || !window.api.setTrayStatus) return;
+  lastTrayStatus = payload;
+  window.api.setTrayStatus({ signedIn, today });
+}
+
+// The app can run for days (tray mode), so at local midnight the cards are
+// redrawn — yesterday's W/L, LP and playtime drop off straight away (see
+// todayDataIsCurrent) — and every account is refreshed for the new day.
+function scheduleMidnightRefresh() {
+  const now = new Date();
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5);
+  setTimeout(() => {
+    // Seconds into a new day nothing can have been captured yet, so each
+    // card's net LP starts from zero (the next LP capture or refresh brings
+    // the main process's recomputed value). W/L is hidden by its date.
+    for (const account of accounts) account.netLpToday = null;
+    render();
+    if (!keyFormatInvalid()) refreshAll();
+    scheduleMidnightRefresh();
+  }, next - now);
+}
+
+// Whether the account's stored "today" numbers (W/L, net LP) are from
+// today. sessionLP is dated since this version; older data falls back to
+// the date of the day's match scan / playtime. Nothing dated at all is
+// treated as current (legacy data, shown until the next refresh).
+function todayDataIsCurrent(account) {
+  const today = localTodayKey();
+  const dates = [
+    account.sessionLP && account.sessionLP.date,
+    account.todayMatches && account.todayMatches.date,
+    account.playtimeToday && account.playtimeToday.date,
+  ].filter((d) => typeof d === 'string');
+  return dates.length === 0 || dates[0] === today;
+}
+
+function trayTodayText(account) {
+  // Same rule as the Today strip: W/L only when it's from today; captured
+  // net LP is always today's (see todayBadge).
+  const wlCurrent = todayDataIsCurrent(account);
+  let wins = 0;
+  let losses = 0;
+  let lp = 0;
+  let lpGames = 0;
+  for (const { key } of TODAY_TABS) {
+    const wl = wlCurrent ? todayWinLossFor(account.sessionLP, key) : null;
+    if (wl) {
+      wins += finiteOrNull(wl.wins) || 0;
+      losses += finiteOrNull(wl.losses) || 0;
+    }
+    const net = todayNetLpFor(account.netLpToday, key);
+    if (net) {
+      lp += finiteOrNull(net.total) || 0;
+      lpGames += finiteOrNull(net.gamesCounted) || 0;
+    }
+  }
+  const lpText = lpGames ? `${lp > 0 ? '+' : ''}${lp} LP` : '';
+  if (!wins && !losses) return lpText || 'no ranked games yet';
+  return `${wins}W ${losses}L${lpText ? ` · ${lpText}` : ''}`;
+}
+
 function renderActiveAccount() {
+  pushTrayStatus();
   const widget = el('activeAccountWidget');
   if (accounts.length === 0) {
     widget.classList.add('hidden');
@@ -1261,6 +1831,9 @@ function renderActiveAccount() {
     icon.classList.add('hidden');
     nameEl.textContent = 'Not signed in on this PC';
     widget.onclick = null;
+    widget.removeAttribute('role');
+    widget.removeAttribute('tabindex');
+    widget.removeAttribute('aria-label');
     el('activeAccountSignOutBtn').classList.add('hidden');
     return;
   }
@@ -1275,16 +1848,24 @@ function renderActiveAccount() {
   if (status.matchedAccountId) {
     widget.classList.add('clickable');
     widget.onclick = () => jumpToCard(status.matchedAccountId);
+    widget.setAttribute('role', 'button');
+    widget.tabIndex = 0;
+    widget.setAttribute('aria-label', `Signed in: ${nameEl.textContent}. Jump to its card`);
   } else {
     widget.classList.remove('clickable');
     widget.onclick = null;
+    widget.removeAttribute('role');
+    widget.removeAttribute('tabindex');
+    widget.removeAttribute('aria-label');
   }
 }
 
 function jumpToCard(accountId) {
-  const card = cardsEl.querySelector(`[data-id="${accountId}"]`);
+  const card = cardsEl.querySelector(`[data-id="${CSS.escape(String(accountId))}"]`);
   if (!card) return;
   card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (card.getAttribute('tabindex') == null) card.setAttribute('tabindex', '-1');
+  card.focus({ preventScroll: true });
   card.classList.add('jump-highlight');
   setTimeout(() => card.classList.remove('jump-highlight'), 1500);
 }
@@ -1556,7 +2137,7 @@ async function setBackupPassphrase() {
   const value = await promptPassphrase({
     mode: 'set',
     title: settings.backupPassphraseSet ? 'Change backup passphrase' : 'Set a backup passphrase',
-    hint: 'This encrypts passwords inside local and cloud backups alike. It is never stored anywhere but here in your head (or a real password manager) — losing it means losing the passwords in every backup made with it, old and new.',
+    hint: 'This encrypts passwords inside local and cloud backups alike. This PC keeps an encrypted copy so scheduled backups can use it, but it is never inside a backup file — keep it in your head (or a real password manager), since losing it means losing the passwords in every backup made with it, old and new.',
   });
   if (value === null) return;
 
@@ -1734,6 +2315,7 @@ function openAccountModal(id) {
     el('fieldGoalTier').value = (a.goal && a.goal.tier) || '';
     el('fieldGoalDivision').value = (a.goal && a.goal.rank) || 'IV';
     el('fieldNotes').value = a.notes || '';
+    setModalTags(accountTags(a));
     el('fieldRemovePasswordRow').classList.toggle('hidden', !a.hasPassword);
   } else {
     el('fieldLabel').value = 'Smurf';
@@ -1744,6 +2326,7 @@ function openAccountModal(id) {
     el('fieldGoalTier').value = '';
     el('fieldGoalDivision').value = 'IV';
     el('fieldNotes').value = '';
+    setModalTags([]);
     el('fieldRemovePasswordRow').classList.add('hidden');
   }
   updateGoalDivisionField();
@@ -1756,6 +2339,519 @@ const APEX_TIERS = ['MASTER', 'GRANDMASTER', 'CHALLENGER'];
 function updateGoalDivisionField() {
   const tier = el('fieldGoalTier').value;
   el('fieldGoalDivision').disabled = !tier || APEX_TIERS.includes(tier);
+}
+
+// Mirrors lib/tags.js normalizeTags (the main process re-checks on save):
+// trimmed, whitespace collapsed, max 24 chars, no case-insensitive dupes,
+// at most 12.
+const MAX_TAG_LENGTH = 24;
+const MAX_TAGS = 12;
+
+function normalizeTagList(input) {
+  if (!Array.isArray(input)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const raw of input) {
+    if (typeof raw !== 'string') continue;
+    const tag = raw.replace(/\s+/g, ' ').trim().slice(0, MAX_TAG_LENGTH).trim();
+    if (!tag || seen.has(tag.toLowerCase())) continue;
+    seen.add(tag.toLowerCase());
+    out.push(tag);
+    if (out.length >= MAX_TAGS) break;
+  }
+  return out;
+}
+
+function accountTags(account) {
+  return Array.isArray(account.tags) ? account.tags.filter((t) => typeof t === 'string') : [];
+}
+
+// A stable hue per tag (case-insensitive), so the same tag always looks the
+// same on every card and in the filter panel.
+function tagHue(tag) {
+  let h = 0;
+  for (const ch of tag.toLowerCase()) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return h % 360;
+}
+
+// A tag pill. With onClick it's a toggle button (aria-pressed); without, a
+// plain label. textContent only — tags are user text.
+function tagChip(tag, { pressed, onClick } = {}) {
+  const chip = document.createElement(onClick ? 'button' : 'span');
+  chip.className = 'tag-chip';
+  chip.style.setProperty('--tag-hue', String(tagHue(tag)));
+  const text = document.createElement('span');
+  text.className = 'tag-chip-text';
+  text.textContent = tag;
+  chip.appendChild(text);
+  if (onClick) {
+    chip.type = 'button';
+    chip.setAttribute('aria-pressed', String(Boolean(pressed)));
+    chip.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onClick();
+    });
+  }
+  return chip;
+}
+
+function renderModalTags() {
+  const editor = el('fieldTags');
+  const input = el('fieldTagInput');
+  for (const chip of [...editor.querySelectorAll('.tag-chip')]) chip.remove();
+  modalTags.forEach((tag, i) => {
+    const chip = tagChip(tag);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'tag-remove';
+    remove.textContent = '×';
+    remove.setAttribute('aria-label', `Remove tag ${tag}`);
+    remove.addEventListener('click', (e) => {
+      e.stopPropagation();
+      modalTags.splice(i, 1);
+      renderModalTags();
+      input.focus();
+    });
+    chip.appendChild(remove);
+    editor.insertBefore(chip, input);
+  });
+  input.placeholder = modalTags.length ? '' : 'Add a tag…';
+  input.disabled = modalTags.length >= MAX_TAGS;
+  if (input.disabled) input.placeholder = `Up to ${MAX_TAGS} tags`;
+}
+
+// Adds whatever's typed (split on commas) to the modal's tag list.
+function commitTagInput() {
+  const input = el('fieldTagInput');
+  const typed = input.value.split(',');
+  input.value = '';
+  const next = normalizeTagList([...modalTags, ...typed]);
+  if (next.length !== modalTags.length) {
+    modalTags = next;
+    renderModalTags();
+  }
+}
+
+function setModalTags(tags) {
+  modalTags = normalizeTagList(tags);
+  el('fieldTagInput').value = '';
+  // Suggest tags already used on other accounts.
+  const list = el('tagSuggestions');
+  list.innerHTML = '';
+  for (const tag of allTagsInUse()) list.appendChild(new Option(tag));
+  renderModalTags();
+}
+
+function setupTagEditor() {
+  const editor = el('fieldTags');
+  const input = el('fieldTagInput');
+  editor.addEventListener('click', (e) => { if (e.target === editor) input.focus(); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ',') {
+      // Enter adds a tag instead of submitting/closing anything.
+      if (input.value.trim()) {
+        e.preventDefault();
+        commitTagInput();
+      } else if (e.key === ',') {
+        e.preventDefault();
+      }
+    } else if (e.key === 'Backspace' && !input.value && modalTags.length) {
+      modalTags.pop();
+      renderModalTags();
+    }
+  });
+  // Pasting "a, b, c" or picking a suggestion that contains a comma.
+  input.addEventListener('input', () => { if (input.value.includes(',')) commitTagInput(); });
+  // Anything typed but not yet committed still counts when focus leaves.
+  input.addEventListener('blur', () => { if (input.value.trim()) commitTagInput(); });
+}
+
+// --- Playtime today -------------------------------------------------------
+
+function localTodayKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function formatDuration(seconds) {
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes}m`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${h}h ${m}m` : `${h}h`;
+}
+
+// "1h 20m today", or null when there's nothing (yet) for today — a value
+// saved on an earlier day is never shown as today's.
+function playtimeTodayText(account) {
+  const p = account.playtimeToday;
+  if (!p || p.date !== localTodayKey()) return null;
+  const seconds = finiteOrNull(p.seconds);
+  if (!seconds || seconds < 60) return null;
+  return `${formatDuration(seconds)} today`;
+}
+
+// --- Appearance ---------------------------------------------------------------
+// Must match ACCENT_COLORS / THEMES in ipc/settingsIpc.js and the
+// :root[data-accent] / [data-theme] blocks in styles.css.
+const ACCENTS = [
+  { key: 'gold', label: 'Gold', color: '#c8aa6e' },
+  { key: 'blue', label: 'Blue', color: '#4fb3e8' },
+  { key: 'purple', label: 'Purple', color: '#b07ce8' },
+  { key: 'green', label: 'Green', color: '#4cc38a' },
+  { key: 'red', label: 'Red', color: '#e8707a' },
+  { key: 'pink', label: 'Pink', color: '#e879b9' },
+];
+const THEME_KEYS = ['dark', 'midnight', 'slate'];
+
+function applyAppearance() {
+  const root = document.documentElement;
+  const accent = ACCENTS.some((a) => a.key === settings.accentColor) ? settings.accentColor : 'gold';
+  const theme = THEME_KEYS.includes(settings.theme) ? settings.theme : 'dark';
+  root.dataset.accent = accent;
+  root.dataset.theme = theme;
+}
+
+function syncAppearancePickers() {
+  const current = settings.accentColor || 'gold';
+  for (const sw of el('accentSwatches').children) {
+    const on = sw.dataset.accent === current;
+    sw.setAttribute('aria-checked', String(on));
+    sw.tabIndex = on ? 0 : -1;
+  }
+  el('fieldTheme').value = THEME_KEYS.includes(settings.theme) ? settings.theme : 'dark';
+}
+
+// Appearance saves the moment it's picked (like Compact view), not on the
+// Settings Save button, so it previews live.
+async function setAppearance(changes) {
+  settings = { ...settings, ...changes };
+  applyAppearance();
+  syncAppearancePickers();
+  settings = await window.api.saveSettings(changes);
+}
+
+function setupAppearance() {
+  const box = el('accentSwatches');
+  for (const accent of ACCENTS) {
+    const sw = document.createElement('button');
+    sw.type = 'button';
+    sw.className = 'swatch';
+    sw.dataset.accent = accent.key;
+    sw.style.setProperty('--swatch', accent.color);
+    sw.setAttribute('role', 'radio');
+    sw.setAttribute('aria-label', accent.label);
+    sw.title = accent.label;
+    sw.addEventListener('click', () => setAppearance({ accentColor: accent.key }));
+    sw.addEventListener('keydown', (e) => {
+      const keys = ACCENTS.map((a) => a.key);
+      const i = keys.indexOf(accent.key);
+      let next = null;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = keys[(i + 1) % keys.length];
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = keys[(i - 1 + keys.length) % keys.length];
+      if (!next) return;
+      e.preventDefault();
+      setAppearance({ accentColor: next });
+      const target = [...box.children].find((c) => c.dataset.accent === next);
+      if (target) target.focus();
+    });
+    box.appendChild(sw);
+  }
+  el('fieldTheme').addEventListener('change', (e) => setAppearance({ theme: e.target.value }));
+  syncAppearancePickers();
+}
+
+// --- CSV export -----------------------------------------------------------------
+
+async function exportCsv() {
+  const result = await window.api.exportAccountsCsv();
+  if (result.ok) {
+    alert(`Exported ${result.count} account${result.count === 1 ? '' : 's'} to:\n${result.filePath}`);
+  } else if (result.error !== 'CANCELED') {
+    alert(`Couldn't export the CSV: ${result.error}`);
+  }
+}
+
+// --- Find a champion / skin across accounts -----------------------------------
+const FIND_MAX_RESULTS = 50;
+
+function accountDisplayName(account) {
+  return (account.cache && account.cache.ign) || account.riotId || account.label || 'Account';
+}
+
+// Everything any account owns, keyed by champion/skin, with who owns it.
+// Ownership only exists for accounts that have been signed in on this PC
+// (it comes from the League Client), so that's tracked too.
+// An account's champions/skins only count as known once they've actually
+// loaded from the client — a wallet-only read stores empty lists, and
+// treating those as "owns nothing" would make Find answer "not on <account>"
+// for everything.
+function inventoryKnown(inv) {
+  if (!inv) return { champions: false, skins: false };
+  const champIds = Array.isArray(inv.ownedChampionIds) ? inv.ownedChampionIds : [];
+  const skins = Array.isArray(inv.ownedSkins) ? inv.ownedSkins : [];
+  return {
+    champions: inv.championsOwned != null || champIds.length > 0,
+    skins: inv.skinsLoaded === true || skins.length > 0,
+  };
+}
+
+function buildOwnershipIndex() {
+  const items = new Map();
+  const withData = [];
+  const withChampions = [];
+  const withSkins = [];
+  // Owners per item are a Set: a repeated entry in one inventory must not
+  // list the same account twice.
+  const addOwner = (key, make, account) => {
+    if (!items.has(key)) items.set(key, { ...make(), owners: new Set() });
+    items.get(key).owners.add(account);
+  };
+  for (const account of accounts) {
+    const inv = account.inventory;
+    const known = inventoryKnown(inv);
+    if (!known.champions && !known.skins) continue;
+    withData.push(account);
+    if (known.champions) withChampions.push(account);
+    if (known.skins) withSkins.push(account);
+    for (const id of known.champions ? inv.ownedChampionIds || [] : []) {
+      addOwner(`c:${id}`, () => ({ kind: 'champion', name: championName(id) || `Champion ${id}`, sub: 'Champion', img: champSquareUrl(id) }), account);
+    }
+    for (const skin of known.skins ? inv.ownedSkins || [] : []) {
+      if (!skin || skin.id == null) continue;
+      addOwner(`s:${skin.id}`, () => {
+        const championId = skin.championId != null ? skin.championId : Math.floor(skin.id / 1000);
+        const champ = championName(championId);
+        return {
+          kind: 'skin',
+          name: skin.name || (champ ? `${champ} skin` : `Skin ${skin.id}`),
+          sub: champ ? `${champ} skin` : 'Skin',
+          champ: champ || '',
+          img: championId > 0 && championId < 3000 ? skinArtUrl(championId, skin.id % 1000) : null,
+        };
+      }, account);
+    }
+  }
+  return {
+    items: [...items.values()].map((it) => ({ ...it, owners: [...it.owners] })),
+    withData,
+    withChampions,
+    withSkins,
+  };
+}
+
+// Owner chip → that account's card. If the card is hidden by the search box
+// or filters, say so and offer to clear them, rather than closing the dialog
+// and silently doing nothing.
+function goToAccountFromFind(account) {
+  const selector = `[data-id="${CSS.escape(String(account.id))}"]`;
+  if (cardsEl.querySelector(selector)) {
+    el('findModal').classList.add('hidden');
+    jumpToCard(account.id);
+    return;
+  }
+  const hint = el('findCoverage');
+  hint.textContent = `${accountDisplayName(account)} is hidden by your search or filters. `;
+  const reveal = document.createElement('button');
+  reveal.type = 'button';
+  reveal.className = 'btn btn-ghost btn-small';
+  reveal.textContent = 'Clear them and go there';
+  reveal.addEventListener('click', () => {
+    clearSearchAndFilters();
+    el('findModal').classList.add('hidden');
+    jumpToCard(account.id);
+  });
+  hint.appendChild(reveal);
+  reveal.focus();
+}
+
+function clearSearchAndFilters() {
+  searchText = '';
+  el('searchInput').value = '';
+  el('searchClearBtn').classList.add('hidden');
+  filterType = '';
+  filterTags = [];
+  filterTagMode = 'any';
+  filterRanks = emptyRankFilters();
+  el('filterType').value = '';
+  buildFilterRankRows();
+  saveFilters();
+  render();
+}
+
+let findIndex = null;
+
+async function openFindModal() {
+  if (!championById.size) await loadChampionCatalog();
+  findIndex = buildOwnershipIndex();
+  const total = accounts.length;
+  const have = findIndex.withData.length;
+  el('findCoverage').textContent = have === total
+    ? `Searching all ${total} account${total === 1 ? '' : 's'}.`
+    : `Searching ${have} of ${total} accounts — the others' champions and skins load once you sign into them on this PC.`;
+  el('findInput').value = '';
+  el('findModal').classList.remove('hidden');
+  renderFindResults('');
+  el('findInput').focus();
+}
+
+function findMatches(query) {
+  const q = query.trim().toLowerCase();
+  if (!q || !findIndex) return [];
+  return findIndex.items
+    .filter((it) => it.name.toLowerCase().includes(q) || (it.champ && it.champ.toLowerCase().includes(q)))
+    .sort((a, b) =>
+      (a.kind === b.kind ? 0 : a.kind === 'champion' ? -1 : 1)
+      || (a.champ || a.name).localeCompare(b.champ || b.name)
+      || a.name.localeCompare(b.name));
+}
+
+function renderFindResults(query) {
+  const box = el('findResults');
+  box.innerHTML = '';
+  const note = (text) => {
+    const div = document.createElement('div');
+    div.className = 'find-empty';
+    div.textContent = text;
+    box.appendChild(div);
+  };
+  if (!findIndex || !findIndex.withData.length) {
+    note('No collection data yet — sign into an account in the League Client on this PC and its champions and skins appear here.');
+    return;
+  }
+  if (!query.trim()) {
+    note('Type a champion or skin name.');
+    return;
+  }
+  const matches = findMatches(query);
+  if (!matches.length) {
+    note('None of your accounts own anything matching that.');
+    return;
+  }
+  for (const it of matches.slice(0, FIND_MAX_RESULTS)) {
+    const row = document.createElement('div');
+    row.className = `find-item${it.kind === 'skin' ? ' skin' : ''}`;
+    if (it.img) {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.loading = 'lazy';
+      img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
+      img.src = it.img;
+      row.appendChild(img);
+    }
+    const info = document.createElement('div');
+    info.className = 'find-info';
+    const name = document.createElement('span');
+    name.className = 'find-name';
+    name.textContent = it.name;
+    const sub = document.createElement('span');
+    sub.className = 'find-sub';
+    sub.textContent = it.sub;
+    const owners = document.createElement('div');
+    owners.className = 'find-owners';
+    for (const account of it.owners) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'find-owner';
+      chip.textContent = accountDisplayName(account);
+      chip.title = 'Go to this account';
+      chip.addEventListener('click', () => goToAccountFromFind(account));
+      owners.appendChild(chip);
+    }
+    // Only accounts whose champions (or skins) are actually known can be
+    // said not to own this.
+    const knownForKind = it.kind === 'skin' ? findIndex.withSkins : findIndex.withChampions;
+    const missing = knownForKind.filter((a) => !it.owners.includes(a));
+    if (missing.length) {
+      const m = document.createElement('span');
+      m.className = 'find-missing';
+      m.textContent = missing.length <= 3
+        ? `not on ${missing.map(accountDisplayName).join(', ')}`
+        : `not on ${missing.length} other accounts`;
+      owners.appendChild(m);
+    }
+    info.append(name, sub, owners);
+    row.appendChild(info);
+    box.appendChild(row);
+  }
+  if (matches.length > FIND_MAX_RESULTS) note(`Showing the first ${FIND_MAX_RESULTS} of ${matches.length} — type more to narrow it down.`);
+}
+
+const MODAL_CLOSERS = {
+  accountModal: () => closeAccountModal(),
+  settingsModal: () => closeSettings(),
+  collectionModal: () => closeCollectionModal(),
+};
+
+function closeOverlay(overlay) {
+  const close = MODAL_CLOSERS[overlay.id];
+  if (close) close();
+  else overlay.classList.add('hidden');
+}
+
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function visibleFocusables(root) {
+  return [...root.querySelectorAll(FOCUSABLE)].filter((n) => n.offsetParent !== null || n === document.activeElement);
+}
+
+// Standard modal-dialog focus behaviour, for every .modal-overlay at once:
+// opening one moves focus into it, Tab/Shift+Tab stay inside it, and closing
+// it puts focus back where it was. Watches the 'hidden' class rather than
+// hooking every open/close function, so new modals get it for free.
+function setupModalFocus() {
+  const returnFocus = new Map();
+  const observer = new MutationObserver((mutations) => {
+    for (const { target } of mutations) {
+      const open = !target.classList.contains('hidden');
+      if (open && !returnFocus.has(target)) {
+        returnFocus.set(target, document.activeElement);
+        // After the opener has finished filling the form in.
+        setTimeout(() => {
+          if (target.contains(document.activeElement)) return;
+          const first = visibleFocusables(target)[0];
+          if (first) first.focus();
+        }, 0);
+      } else if (!open && returnFocus.has(target)) {
+        const previous = returnFocus.get(target);
+        returnFocus.delete(target);
+        if (previous && document.contains(previous) && typeof previous.focus === 'function') previous.focus();
+      }
+    }
+  });
+  for (const overlay of document.querySelectorAll('.modal-overlay')) {
+    observer.observe(overlay, { attributes: true, attributeFilter: ['class'] });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab') return;
+    const open = [...document.querySelectorAll('.modal-overlay:not(.hidden)')].pop();
+    if (!open) return;
+    const items = visibleFocusables(open);
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !open.contains(document.activeElement))) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (document.activeElement === last || !open.contains(document.activeElement))) {
+      e.preventDefault();
+      first.focus();
+    }
+  });
+}
+
+// Lets a non-button element that already has a click handler be used from
+// the keyboard too (focusable, Enter/Space activate), and names it.
+function makeKeyboardClickable(node, label) {
+  node.setAttribute('role', 'button');
+  node.tabIndex = 0;
+  if (label) node.setAttribute('aria-label', label);
+  node.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      node.click();
+    }
+  });
 }
 
 function closeAccountModal() {
@@ -1780,6 +2876,8 @@ async function saveAccountModal() {
   const goalTier = el('fieldGoalTier').value;
   const goalDivision = el('fieldGoalDivision').value;
   const notes = el('fieldNotes').value;
+  commitTagInput(); // a tag typed but not yet entered still counts
+  const tags = [...modalTags];
 
   if (!riotId.includes('#')) {
     alert('Riot ID must be in the form GameName#TAG (e.g. Faker#KR1).');
@@ -1794,9 +2892,9 @@ async function saveAccountModal() {
 
   let targetId = editingId;
   if (editingId) {
-    await window.api.updateAccount(editingId, { label, riotId, region, email, loginUsername, notes });
+    await window.api.updateAccount(editingId, { label, riotId, region, email, loginUsername, notes, tags });
   } else {
-    accounts = await window.api.addAccount({ label, riotId, region, email, loginUsername, notes });
+    accounts = await window.api.addAccount({ label, riotId, region, email, loginUsername, notes, tags });
     targetId = accounts[accounts.length - 1].id;
   }
 
@@ -1823,10 +2921,16 @@ async function saveAccountModal() {
 }
 
 function openSettings() {
-  el('fieldApiKey').value = settings.apiKey || '';
+  // Write-only: the saved key is never shown, just recognisable by its end.
+  el('fieldApiKey').value = '';
+  el('fieldApiKey').placeholder = settings.apiKeySet
+    ? `Key saved (ends …${settings.apiKeyHint}) — paste a new one to replace it`
+    : 'RGAPI-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx';
   el('fieldDefaultRegion').value = settings.defaultRegion || 'oce';
   el('fieldLaunchOnStartup').checked = !!settings.launchOnStartup;
   el('fieldAutoUpdate').checked = settings.autoUpdateCheck !== false;
+  el('fieldCloseToTray').checked = !!settings.closeToTray;
+  syncAppearancePickers();
   el('fieldLocalIncludePasswords').checked = !!settings.localBackupIncludePasswords;
   el('fieldCloudBackupEnabled').checked = !!settings.cloudBackupEnabled;
   el('fieldCloudIncludePasswords').checked = !!settings.cloudBackupIncludePasswords;
@@ -1895,9 +2999,13 @@ async function saveSettings() {
   const defaultRegion = el('fieldDefaultRegion').value;
   const launchOnStartup = el('fieldLaunchOnStartup').checked;
   const autoUpdateCheck = el('fieldAutoUpdate').checked;
-  const keyChanged = apiKey !== (settings.apiKey || '');
+  // An empty field means "keep the saved key" (it's never pre-filled).
+  const keyChanged = apiKey !== '';
+  const closeToTray = el('fieldCloseToTray').checked;
+  const changes = { defaultRegion, launchOnStartup, autoUpdateCheck, closeToTray };
+  if (keyChanged) changes.apiKey = apiKey;
 
-  settings = await window.api.saveSettings({ apiKey, defaultRegion, launchOnStartup, autoUpdateCheck });
+  settings = await window.api.saveSettings(changes);
   closeSettings();
 
   if (keyChanged && apiKey) {
@@ -1960,6 +3068,8 @@ function friendlyError(code) {
       return 'Riot ID must look like GameName#TAG.';
     case 'RATE_LIMITED':
       return 'Rate limited by Riot. Wait a moment and refresh again.';
+    case 'TIMEOUT':
+      return 'Riot took too long to respond. Refresh again in a moment.';
     default:
       // A malformed cached puuid causes this (Riot 400s "Exception decrypting
       // <puuid>" on every by-puuid call) — the app already re-resolves and
@@ -2032,13 +3142,21 @@ function wireEvents() {
     el('searchInput').focus();
     render();
   });
-  el('filterType').addEventListener('change', (e) => {
-    filterType = e.target.value;
-    render();
-  });
-  el('filterRank').addEventListener('change', (e) => {
-    filterRank = e.target.value;
-    render();
+  setupFilterPanel();
+  setupTagEditor();
+  setupAppearance();
+  el('exportCsvBtn').addEventListener('click', exportCsv);
+  el('findBtn').addEventListener('click', openFindModal);
+  el('findCloseBtn').addEventListener('click', () => el('findModal').classList.add('hidden'));
+  el('findInput').addEventListener('input', (e) => renderFindResults(e.target.value));
+  if (window.api.onTrayRefreshAll) window.api.onTrayRefreshAll(() => refreshAll());
+  // Enter/Space on the active-account widget, when it links to a card.
+  el('activeAccountWidget').addEventListener('keydown', (e) => {
+    const widget = e.currentTarget;
+    if (widget.onclick && e.target === widget && (e.key === 'Enter' || e.key === ' ')) {
+      e.preventDefault();
+      widget.onclick();
+    }
   });
   el('sortBy').addEventListener('change', (e) => {
     sortBy = e.target.value;
@@ -2080,13 +3198,16 @@ function wireEvents() {
     await window.api.installUpdate();
   });
 
-  // Close modals on overlay click / Escape.
+  // Close modals on overlay click / Escape — through each modal's own close
+  // function where it has one, so e.g. a typed password is cleared and the
+  // edit target reset, not just hidden.
   for (const overlay of document.querySelectorAll('.modal-overlay')) {
-    overlay.addEventListener('click', (e) => { if (e.target === overlay) overlay.classList.add('hidden'); });
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) closeOverlay(overlay); });
   }
+  setupModalFocus();
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      document.querySelectorAll('.modal-overlay').forEach((o) => o.classList.add('hidden'));
+      document.querySelectorAll('.modal-overlay:not(.hidden)').forEach(closeOverlay);
       return;
     }
 

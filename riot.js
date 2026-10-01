@@ -5,22 +5,8 @@
 // touches the renderer and we avoid browser CORS restrictions.
 // ---------------------------------------------------------------------------
 
-// Region routing. Riot splits endpoints across "platform" hosts (summoner /
-// league) and "regional" hosts (account / match). See:
-//   https://developer.riotgames.com/docs/lol#routing-values
-const REGIONS = {
-  oce:  { label: 'Oceania (OCE)',        platform: 'oc1',  match: 'sea',      account: 'americas' },
-  na:   { label: 'North America (NA)',   platform: 'na1',  match: 'americas', account: 'americas' },
-  br:   { label: 'Brazil (BR)',          platform: 'br1',  match: 'americas', account: 'americas' },
-  lan:  { label: 'Latin America N (LAN)',platform: 'la1',  match: 'americas', account: 'americas' },
-  las:  { label: 'Latin America S (LAS)',platform: 'la2',  match: 'americas', account: 'americas' },
-  euw:  { label: 'Europe West (EUW)',    platform: 'euw1', match: 'europe',   account: 'europe' },
-  eune: { label: 'Europe Nordic (EUNE)', platform: 'eun1', match: 'europe',   account: 'europe' },
-  tr:   { label: 'Turkey (TR)',          platform: 'tr1',  match: 'europe',   account: 'europe' },
-  ru:   { label: 'Russia (RU)',          platform: 'ru',   match: 'europe',   account: 'europe' },
-  kr:   { label: 'Korea (KR)',           platform: 'kr',   match: 'asia',     account: 'asia' },
-  jp:   { label: 'Japan (JP)',           platform: 'jp1',  match: 'asia',     account: 'asia' },
-};
+const { queueKeyForQueueType } = require('./lib/rank');
+const { REGIONS } = require('./lib/regions');
 
 // Cache the Data Dragon version so we don't fetch it on every card refresh.
 let ddragonVersion = null;
@@ -121,9 +107,43 @@ async function validateApiKey({ apiKey, region }) {
   }
 }
 
+// No single Riot call should ever hold up a refresh indefinitely — without a
+// timeout, one hung request keeps refreshAll "in progress" for as long as
+// the OS's own TCP timeouts take.
+const REQUEST_TIMEOUT_MS = 10000;
+// When Riot rate-limits us (429) it says how long to wait in Retry-After.
+// Short waits are worth sitting out (it's usually the 1-second burst limit
+// during Refresh All); long ones (the 2-minute window on a dev key) aren't —
+// those surface as RATE_LIMITED and the account keeps its cached data.
+const MAX_RETRY_AFTER_MS = 10000;
+const MAX_RATE_LIMIT_RETRIES = 2;
+
 // A small wrapper that surfaces Riot's error codes in a human-friendly way.
 async function riotGet(url, apiKey) {
-  const res = await fetch(url, { headers: { 'X-Riot-Token': apiKey } });
+  for (let attempt = 0; ; attempt++) {
+    let res;
+    try {
+      res = await fetch(url, { headers: { 'X-Riot-Token': apiKey }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    } catch (e) {
+      if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
+        const err = new Error('TIMEOUT');
+        err.code = 'TIMEOUT';
+        throw err;
+      }
+      throw e;
+    }
+    if (res.status === 429 && attempt < MAX_RATE_LIMIT_RETRIES) {
+      const retryAfterMs = Number(res.headers && res.headers.get && res.headers.get('Retry-After')) * 1000;
+      if (retryAfterMs > 0 && retryAfterMs <= MAX_RETRY_AFTER_MS) {
+        await delay(retryAfterMs);
+        continue;
+      }
+    }
+    return parseRiotResponse(res);
+  }
+}
+
+async function parseRiotResponse(res) {
   if (res.status === 401 || res.status === 403) {
     const err = new Error('EXPIRED_KEY');
     err.code = res.status;
@@ -288,7 +308,12 @@ async function fetchAccountDataWithPuuid({ apiKey, riotId, region, knownPuuid, m
     apiKey
   );
 
-  // 3) Ranked entries (league-v4, platform host).
+  // 3) Ranked entries (league-v4, platform host). Only a 404 means "no
+  // entries this way" and is worth the older summonerId-keyed fallback. Any
+  // other failure (429, 5xx, timeout) is rethrown: treating it as "no ranked
+  // entries" would cache and show the account as Unranked in every queue
+  // until the next good refresh, while failing the refresh keeps its last
+  // known ranks on screen.
   let rankEntries = [];
   try {
     rankEntries = await riotGet(
@@ -296,17 +321,31 @@ async function fetchAccountDataWithPuuid({ apiKey, riotId, region, knownPuuid, m
       apiKey
     );
   } catch (e) {
-    // Fallback for older routing that keyed off summonerId.
+    if (e.code !== 404) throw e;
     if (summoner.id) {
-      rankEntries = await riotGet(
-        `https://${routing.platform}.api.riotgames.com/lol/league/v4/entries/by-summoner/${summoner.id}`,
-        apiKey
-      ).catch(() => []);
+      try {
+        rankEntries = await riotGet(
+          `https://${routing.platform}.api.riotgames.com/lol/league/v4/entries/by-summoner/${summoner.id}`,
+          apiKey
+        );
+      } catch (fallbackErr) {
+        if (fallbackErr.code !== 404) throw fallbackErr;
+      }
     }
   }
+  if (!Array.isArray(rankEntries)) rankEntries = [];
 
   const solo = rankEntries.find((r) => r.queueType === 'RANKED_SOLO_5x5');
   const flex = rankEntries.find((r) => r.queueType === 'RANKED_FLEX_SR');
+  // Ranked 5s' queueType isn't documented — it's whichever ranked entry is
+  // neither Solo nor Flex (see queueKeyForQueueType). If more than one
+  // unrecognised ranked entry ever shows up, there's no telling which is 5s,
+  // so none is shown rather than guessing.
+  const fivesCandidates = rankEntries.filter((r) => queueKeyForQueueType(r.queueType) === 'fives');
+  const fives = fivesCandidates.length === 1 ? fivesCandidates[0] : null;
+  // An entry without a tier (e.g. still in placements) is shown as unranked
+  // rather than "undefined undefined · undefined LP".
+  const toRank = (e) => (e && e.tier ? { tier: e.tier, rank: e.rank, lp: e.leaguePoints, wins: e.wins, losses: e.losses } : null);
 
   // 4) Last 5 match IDs (match-v5, regional match host) + their details,
   // reusing matchCache for any already fetched in a previous refresh.
@@ -324,34 +363,19 @@ async function fetchAccountDataWithPuuid({ apiKey, riotId, region, knownPuuid, m
     tagLine,
     summonerLevel: summoner.summonerLevel,
     profileIcon: profileIconUrl(version, summoner.profileIconId),
-    solo: solo
-      ? {
-          tier: solo.tier,
-          rank: solo.rank,
-          lp: solo.leaguePoints,
-          wins: solo.wins,
-          losses: solo.losses,
-        }
-      : null,
-    flex: flex
-      ? {
-          tier: flex.tier,
-          rank: flex.rank,
-          lp: flex.leaguePoints,
-          wins: flex.wins,
-          losses: flex.losses,
-        }
-      : null,
+    solo: toRank(solo),
+    flex: toRank(flex),
+    fives: toRank(fives),
     games,
     fetchedAt: Date.now(),
   };
 }
 
 // Fetches a page of match history further back than the "last 5" list goes
-// — used to find the true start of "today" when someone's played more Solo
+// — used to find the true start of "today" when someone's played more ranked
 // games than that, without paying for it on every refresh (see
-// ensureTodayMatches in main.js, which only calls this when actually needed
-// and caches the result for the rest of the day).
+// ensureTodayMatches in lib/todayMatches.js, which only pages back as far as
+// it hasn't already scanned).
 async function fetchMatchPage({ apiKey, puuid, region, start, count, cache }) {
   const routing = REGIONS[region];
   if (!routing) return { matches: [], requestedCount: 0 };

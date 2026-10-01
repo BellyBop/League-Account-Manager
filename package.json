@@ -1,13 +1,14 @@
 {
   "name": "league-acc-manager",
-  "version": "1.3.6",
+  "version": "1.4.0",
   "description": "A desktop manager for your League of Legends main and smurf accounts.",
   "main": "main.js",
   "author": "jnathanbotha",
   "license": "MIT",
   "scripts": {
     "start": "set ELECTRON_RUN_AS_NODE=&& electron .",
-    "dist": "set CSC_IDENTITY_AUTO_DISCOVERY=false&& electron-builder --win --publish never"
+    "dist": "set CSC_IDENTITY_AUTO_DISCOVERY=false&& electron-builder --win --publish never",
+    "test": "node --test \"test/**/*.test.js\""
   },
   "devDependencies": {
     "electron": "^31.0.0",
@@ -27,7 +28,8 @@
       "ipc/**/*",
       "lib/**/*",
       "src/**/*",
-      "package.json"
+      "package.json",
+      "AccManageIcon.png"
     ],
     "win": {
       "target": "nsis",

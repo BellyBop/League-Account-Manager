@@ -3,17 +3,17 @@
 const { ipcMain } = require('electron');
 const channels = require('../ipcChannels');
 const { fetchAccountData, REGIONS, validateApiKey, getChampionCatalog } = require('../riot');
-const { getSettings, getAccounts, saveAccounts } = require('../lib/store');
+const { getSettings, saveSettings, getAccounts, updateStoredAccount } = require('../lib/store');
 const { loadMatchCache, saveMatchCache } = require('../lib/matchCache');
-const { ensureTodayMatches } = require('../lib/todayMatches');
+const { ensureTodayMatches, todayWinLoss, todayPlaytimeSeconds } = require('../lib/todayMatches');
+const { todayKey } = require('../lib/rank');
 const { computeGoalProgress } = require('../lib/goals');
 const { computeNetLpToday } = require('../lib/lpLog');
 
 function registerRiotDataIpc() {
-  ipcMain.handle(channels.RIOT_FETCH, async (_e, { id }) => {
+  ipcMain.handle(channels.RIOT_FETCH, async (_e, { id } = {}) => {
     const settings = getSettings();
-    const accounts = getAccounts();
-    const account = accounts.find((a) => a.id === id);
+    const account = getAccounts().find((a) => a.id === id);
     if (!account) return { ok: false, error: 'NOT_FOUND' };
 
     try {
@@ -33,26 +33,46 @@ function registerRiotDataIpc() {
       });
       data.resolvedFor = account.riotId; // stamp so the next fetch knows this puuid is still valid
 
-      // Cache the result on the account so cards render instantly next launch.
-      const idx = accounts.findIndex((a) => a.id === id);
-      accounts[idx].cache = data;
-      const todayMatches = await ensureTodayMatches(accounts[idx], data, settings.apiKey, matchCache);
-      const sessionLP = {
-        soloWins: todayMatches.matches.filter((m) => m.win).length,
-        soloLosses: todayMatches.matches.filter((m) => !m.win).length,
-      };
-      accounts[idx].sessionLP = sessionLP;
-      const goalProgress = computeGoalProgress(accounts[idx], data);
-      // Recomputed on every refresh (same reason ACCOUNTS_GET does — see its
-      // comment): it's date-scoped ("today"), so a value computed once at
-      // launch goes stale the moment the calendar day rolls over, and the
-      // card's ↻ button only ever went through this handler, never a full
-      // accounts reload, so it had no way to pick up new log entries either.
-      accounts[idx].netLpToday = computeNetLpToday(accounts[idx]);
+      // Ranked 5s' queueId isn't published by Riot — it's learned from a
+      // captured 5s game (see lib/todayMatches.js) and shared by every account.
+      const fivesQueueIds = Array.isArray(settings.fivesQueueIds) ? [...settings.fivesQueueIds] : [];
+      const learnedBefore = fivesQueueIds.length;
+      // `account` is a scratch copy from before the awaits — ensureTodayMatches
+      // only builds its todayMatches here; it's copied onto the stored
+      // account below.
+      const todayMatches = await ensureTodayMatches(account, data, settings.apiKey, matchCache, fivesQueueIds);
+      if (fivesQueueIds.length !== learnedBefore) {
+        // Union with whatever's on disk now — another account's refresh may
+        // have learned an ID while this one was waiting on the network.
+        const current = getSettings();
+        const merged = [...new Set([...(current.fivesQueueIds || []), ...fivesQueueIds])];
+        saveSettings({ ...current, fivesQueueIds: merged });
+      }
+      // Dated, like playtimeToday, so yesterday's W/L is never shown as today's.
+      const sessionLP = { date: todayKey(), ...todayWinLoss(todayMatches, fivesQueueIds) };
+      // Dated so a value from yesterday is never shown as today's.
+      const playtimeToday = { date: todayKey(), seconds: todayPlaytimeSeconds(todayMatches) };
 
-      saveMatchCache(matchCache);
-      saveAccounts(accounts);
-      return { ok: true, data, sessionLP, goalProgress, netLpToday: accounts[idx].netLpToday };
+      // Everything above took seconds of network time, during which notes,
+      // passwords, goals, a captured LP change, another account's refresh or
+      // even a backup restore may all have been saved. So re-read and patch
+      // only the fields this refresh owns, in one synchronous step — never
+      // save the list as it was read before the awaits.
+      let goalProgress = null;
+      const stored = updateStoredAccount(id, (a) => {
+        a.cache = data;
+        a.todayMatches = todayMatches;
+        a.sessionLP = sessionLP;
+        a.playtimeToday = playtimeToday;
+        goalProgress = computeGoalProgress(a, data);
+        // Recomputed on every refresh (same reason ACCOUNTS_GET does — see
+        // its comment): it's date-scoped ("today"), so a value computed once
+        // at launch goes stale the moment the calendar day rolls over.
+        a.netLpToday = computeNetLpToday(a);
+      });
+      saveMatchCache({ ...loadMatchCache(), ...matchCache });
+      if (!stored) return { ok: false, error: 'NOT_FOUND' }; // deleted while we were fetching
+      return { ok: true, data, sessionLP, goalProgress, playtimeToday, netLpToday: stored.netLpToday, fivesQueueIds };
     } catch (err) {
       return { ok: false, error: err.message || String(err) };
     }

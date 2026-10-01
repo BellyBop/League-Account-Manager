@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; img-src https://ddragon.leagueoflegends.com https://cdn.communitydragon.org data:; style-src 'self' 'unsafe-inline';" />
+        content="default-src 'self'; img-src https://ddragon.leagueoflegends.com https://cdn.communitydragon.org data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none';" />
   <title>League Account Manager</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -14,6 +14,7 @@
       <h1>League Account Manager</h1>
     </div>
     <div class="topbar-actions">
+      <button id="findBtn" class="btn btn-ghost" title="Find a champion or skin across all your accounts">🔍 Find</button>
       <button id="densityToggleBtn" class="btn btn-ghost">▦ Compact view</button>
       <button id="refreshAllBtn" class="btn btn-ghost" title="Refresh every account">↻ Refresh all</button>
       <button id="addBtn" class="btn btn-primary">+ Add account</button>
@@ -21,6 +22,10 @@
     </div>
   </header>
 
+  <div id="loadError" class="key-warning hidden" role="alert">
+    ⚠ Your account list couldn't be opened — another program (antivirus, a sync tool) may be holding the file.
+    Close that program and restart this app. Nothing has been changed or deleted.
+  </div>
   <div id="keyWarning" class="key-warning hidden">
     ⚠ No API key set (or it expired). Riot keys expire every 24h —
     <a href="#" id="openSettingsFromWarning">open Settings</a> to paste today's key.
@@ -45,31 +50,54 @@
       <input type="text" id="searchInput" class="search-input" placeholder="Search by label, IGN, region, notes…" />
       <button type="button" id="searchClearBtn" class="search-clear hidden" aria-label="Clear search">✕</button>
     </div>
-    <select id="filterType" class="filter-select">
-      <option value="">All types</option>
-      <option value="Smurf">Smurf</option>
-      <option value="Main">Main</option>
-    </select>
-    <select id="filterRank" class="filter-select">
-      <option value="">All ranks (Solo/Duo)</option>
-      <option value="UNRANKED">Unranked</option>
-      <option value="IRON">Iron</option>
-      <option value="BRONZE">Bronze</option>
-      <option value="SILVER">Silver</option>
-      <option value="GOLD">Gold</option>
-      <option value="PLATINUM">Platinum</option>
-      <option value="EMERALD">Emerald</option>
-      <option value="DIAMOND">Diamond</option>
-      <option value="MASTER">Master</option>
-      <option value="GRANDMASTER">Grandmaster</option>
-      <option value="CHALLENGER">Challenger</option>
-    </select>
+    <div class="filter-wrap">
+      <button type="button" id="filterBtn" class="filter-select filter-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="filterPanel">
+        Filters<span id="filterCount" class="filter-count hidden"></span>
+      </button>
+      <!-- Rank rows are filled in by buildFilterRankRows() in renderer.js -->
+      <div id="filterPanel" class="filter-panel hidden" role="dialog" aria-label="Filter accounts">
+        <div class="filter-row">
+          <span class="filter-row-label">Type</span>
+          <select id="filterType" class="filter-select">
+            <option value="">All types</option>
+            <option value="Main">Main</option>
+            <option value="Smurf">Smurf</option>
+          </select>
+        </div>
+        <div class="filter-section-title filter-section-head">
+          <span>Tags</span>
+          <div class="seg" role="radiogroup" aria-label="Tag matching">
+            <button type="button" class="seg-btn" id="filterTagModeAny" role="radio" data-mode="any">Any</button>
+            <button type="button" class="seg-btn" id="filterTagModeAll" role="radio" data-mode="all">All</button>
+          </div>
+        </div>
+        <div id="filterTagRow" class="filter-tag-row"></div>
+        <div class="filter-section-title">Rank range</div>
+        <div id="filterRankRows"></div>
+        <div class="filter-panel-foot">
+          <span id="filterMatchCount" class="filter-match-count"></span>
+          <button type="button" id="filterResetBtn" class="btn btn-ghost btn-small">Reset</button>
+        </div>
+      </div>
+    </div>
     <select id="sortBy" class="filter-select">
       <option value="">Manual order</option>
-      <option value="rank-desc">Rank: High → Low</option>
-      <option value="rank-asc">Rank: Low → High</option>
-      <option value="label-asc">Label: A → Z</option>
-      <option value="label-desc">Label: Z → A</option>
+      <optgroup label="Solo/Duo rank">
+        <option value="rank-desc">Solo/Duo: High → Low</option>
+        <option value="rank-asc">Solo/Duo: Low → High</option>
+      </optgroup>
+      <optgroup label="Flex rank">
+        <option value="flex-desc">Flex: High → Low</option>
+        <option value="flex-asc">Flex: Low → High</option>
+      </optgroup>
+      <optgroup label="5s rank">
+        <option value="fives-desc">5s: High → Low</option>
+        <option value="fives-asc">5s: Low → High</option>
+      </optgroup>
+      <optgroup label="Label">
+        <option value="label-asc">Label: A → Z</option>
+        <option value="label-desc">Label: Z → A</option>
+      </optgroup>
     </select>
   </div>
 
@@ -99,7 +127,7 @@
 
   <!-- ---------- Add / Edit account modal ---------- -->
   <div id="accountModal" class="modal-overlay hidden">
-    <div class="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="accountModalTitle">
       <h2 id="accountModalTitle">Add account</h2>
       <label>Type
         <select id="fieldLabel">
@@ -107,6 +135,14 @@
           <option value="Main">Main</option>
         </select>
       </label>
+      <div class="field-group">
+        <span class="field-label" id="fieldTagsLabel">Tags <span class="hint">optional — press Enter or comma to add, e.g. "for sale", "fresh 30"</span></span>
+        <!-- Chips + input are managed by setupTagEditor() in renderer.js -->
+        <div id="fieldTags" class="tag-editor" role="group" aria-labelledby="fieldTagsLabel">
+          <input type="text" id="fieldTagInput" class="tag-editor-input" list="tagSuggestions" maxlength="24" aria-label="Add a tag" placeholder="Add a tag…" />
+        </div>
+        <datalist id="tagSuggestions"></datalist>
+      </div>
       <label>Riot ID <span class="hint">GameName#TAG</span>
         <input type="text" id="fieldRiotId" placeholder="Faker#KR1" />
       </label>
@@ -159,10 +195,23 @@
     </div>
   </div>
 
+  <!-- ---------- Find champion / skin across accounts ---------- -->
+  <div id="findModal" class="modal-overlay hidden">
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="findModalTitle">
+      <h2 id="findModalTitle">Find a champion or skin</h2>
+      <input type="text" id="findInput" class="search-input" placeholder="e.g. Ahri, Star Guardian, PROJECT…" aria-label="Champion or skin name" />
+      <span class="hint" id="findCoverage"></span>
+      <div id="findResults" class="find-results" aria-live="polite"></div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" id="findCloseBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ---------- Settings modal ---------- -->
   <div id="settingsModal" class="modal-overlay hidden">
-    <div class="modal">
-      <h2>Settings</h2>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+      <h2 id="settingsModalTitle">Settings</h2>
       <h3 class="settings-section">General</h3>
       <div class="settings-group">
         <label>
@@ -184,6 +233,27 @@
           <input type="checkbox" id="fieldAutoUpdate" />
           Automatically check for updates
         </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="fieldCloseToTray" />
+          Keep running in the system tray when the window is closed
+        </label>
+      </div>
+
+      <h3 class="settings-section">Appearance</h3>
+      <div class="settings-group">
+        <div class="field-group">
+          <span class="field-label" id="accentLabel">Accent colour</span>
+          <!-- Swatches are built by setupAppearance() in renderer.js -->
+          <div id="accentSwatches" class="swatches" role="radiogroup" aria-labelledby="accentLabel"></div>
+        </div>
+        <label>Theme
+          <select id="fieldTheme">
+            <option value="dark">Dark (default)</option>
+            <option value="midnight">Midnight</option>
+            <option value="slate">Slate</option>
+          </select>
+        </label>
+        <span class="hint hint-tight">Changes apply straight away.</span>
       </div>
 
       <h3 class="settings-section">Backup &amp; restore</h3>
@@ -231,6 +301,10 @@
           <button class="btn btn-ghost" id="exportBackupBtn">⭳ Backup accounts</button>
           <button class="btn btn-ghost" id="importBackupBtn">⭱ Restore from backup</button>
         </div>
+        <div class="settings-data-actions">
+          <button class="btn btn-ghost" id="exportCsvBtn">⭳ Export to spreadsheet (CSV)</button>
+        </div>
+        <span class="hint hint-tight">The CSV is for viewing in Excel or Sheets, not for restoring — and never includes passwords.</span>
 
         <label class="checkbox-row">
           <input type="checkbox" id="fieldLocalIncludePasswords" />
@@ -262,7 +336,7 @@
        user manually alt-tabs away and back. Never showing a native dialog in
        that sequence sidesteps the bug entirely rather than working around it. -->
   <div id="confirmModal" class="modal-overlay hidden">
-    <div class="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
       <h2 id="confirmModalTitle">Are you sure?</h2>
       <p id="confirmModalMessage"></p>
       <div class="modal-actions">
@@ -274,7 +348,7 @@
 
   <!-- ---------- Cloud backup passphrase modal (reused for both "set" and "enter to restore") ---------- -->
   <div id="passphraseModal" class="modal-overlay hidden">
-    <div class="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="passphraseModalTitle">
       <h2 id="passphraseModalTitle">Cloud backup passphrase</h2>
       <p class="hint" id="passphraseModalHint"></p>
       <label>Passphrase
@@ -293,7 +367,7 @@
 
   <!-- ---------- Owned champions / skins browser ---------- -->
   <div id="collectionModal" class="modal-overlay hidden">
-    <div class="modal modal-wide">
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="collectionModalTitle">
       <h2 id="collectionModalTitle"></h2>
       <div class="collection-toolbar">
         <input type="text" id="collectionSearch" class="search-input" placeholder="Search…" />

@@ -3,11 +3,50 @@
 const { ipcMain, clipboard } = require('electron');
 const channels = require('../ipcChannels');
 const { getSettings, getAccounts, saveAccounts } = require('../lib/store');
+const { isKnownRegion } = require('../lib/regions');
+const { normalizeTags } = require('../lib/tags');
+const { isKnownTier, isKnownDivision } = require('../lib/rank');
 const { setAccountGoal, clearAccountGoal, computeGoalProgress } = require('../lib/goals');
 const { computeNetLpToday } = require('../lib/lpLog');
 const { encryptPassword, decryptPassword, sanitizeAccount } = require('../lib/accountSecrets');
 
 const CLIPBOARD_CLEAR_DELAY_MS = 30 * 1000;
+const UNDO_DELETE_WINDOW_MS = 60 * 1000;
+
+// The renderer is treated as untrusted input: only these fields can be set
+// through accounts:add / accounts:update, and only as the right type.
+// Everything else on an account (cache, encryptedPassword, lpLog, id, ...)
+// is owned by the main process and changed only through its own handler.
+const EDITABLE_STRING_FIELDS = ['label', 'riotId', 'email', 'loginUsername', 'notes'];
+const MAX_FIELD_LENGTH = { notes: 20000, default: 200 };
+
+function cleanAccountChanges(changes) {
+  const clean = {};
+  if (!changes || typeof changes !== 'object') return clean;
+  for (const key of EDITABLE_STRING_FIELDS) {
+    if (typeof changes[key] === 'string') {
+      clean[key] = changes[key].slice(0, MAX_FIELD_LENGTH[key] || MAX_FIELD_LENGTH.default);
+    }
+  }
+  if (isKnownRegion(changes.region)) clean.region = changes.region;
+  if (typeof changes.favorite === 'boolean') clean.favorite = changes.favorite;
+  if (Array.isArray(changes.tags)) clean.tags = normalizeTags(changes.tags);
+  return clean;
+}
+
+// Deleted accounts are held here (full stored object, password included) for
+// a short while so Undo can put back exactly what was deleted — the renderer
+// only ever sees sanitized copies, so it can't supply that itself.
+const recentlyDeleted = new Map(); // id -> { account, index, timer }
+
+// The password most recently copied, so quitting the app can still clear it
+// from the clipboard if the 30s auto-clear hasn't fired yet.
+let pendingClipboardPassword = null;
+
+function clearCopiedPassword() {
+  if (pendingClipboardPassword && clipboard.readText() === pendingClipboardPassword) clipboard.clear();
+  pendingClipboardPassword = null;
+}
 
 function registerAccountsIpc() {
   // netLpToday is otherwise only recomputed inside recordLpDelta, i.e. when a
@@ -29,48 +68,64 @@ function registerAccountsIpc() {
   ipcMain.handle(channels.ACCOUNTS_ADD, (_e, account) => {
     const accounts = getAccounts();
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const fields = cleanAccountChanges(account);
     accounts.push({
       id,
-      label: account.label || 'Smurf',
-      riotId: account.riotId || '',
-      region: account.region || getSettings().defaultRegion || 'oce',
-      email: account.email || '',
-      loginUsername: account.loginUsername || '',
-      notes: account.notes || '',
+      label: fields.label || 'Smurf',
+      riotId: fields.riotId || '',
+      region: fields.region || getSettings().defaultRegion || 'oce',
+      email: fields.email || '',
+      loginUsername: fields.loginUsername || '',
+      notes: fields.notes || '',
+      tags: fields.tags || [],
       cache: null,
     });
     saveAccounts(accounts);
     return accounts.map(sanitizeAccount);
   });
 
-  ipcMain.handle(channels.ACCOUNTS_UPDATE, (_e, { id, changes }) => {
+  ipcMain.handle(channels.ACCOUNTS_UPDATE, (_e, { id, changes } = {}) => {
     const accounts = getAccounts();
     const idx = accounts.findIndex((a) => a.id === id);
-    if (idx !== -1) {
-      accounts[idx] = { ...accounts[idx], ...changes };
+    const clean = cleanAccountChanges(changes);
+    if (idx !== -1 && Object.keys(clean).length) {
+      accounts[idx] = { ...accounts[idx], ...clean };
       saveAccounts(accounts);
     }
     return accounts.map(sanitizeAccount);
   });
 
   ipcMain.handle(channels.ACCOUNTS_DELETE, (_e, id) => {
-    const accounts = getAccounts().filter((a) => a.id !== id);
-    saveAccounts(accounts);
-    return accounts.map(sanitizeAccount);
+    const all = getAccounts();
+    const index = all.findIndex((a) => a.id === id);
+    if (index === -1) return all.map(sanitizeAccount);
+    const [account] = all.splice(index, 1);
+    saveAccounts(all);
+
+    const previous = recentlyDeleted.get(id);
+    if (previous) clearTimeout(previous.timer);
+    const timer = setTimeout(() => recentlyDeleted.delete(id), UNDO_DELETE_WINDOW_MS);
+    if (timer.unref) timer.unref();
+    recentlyDeleted.set(id, { account, index, timer });
+    return all.map(sanitizeAccount);
   });
 
-  // Undo for the above — re-inserts the exact account object (same id, cache,
-  // session/goal history) at its original index, rather than going through
-  // accounts:add, which would generate a new id and lose all of that.
-  ipcMain.handle(channels.ACCOUNTS_RESTORE, (_e, { account, index }) => {
+  // Undo for the above — re-inserts the exact stored account (same id,
+  // cache, session/goal history and saved password) at its original index,
+  // rather than going through accounts:add, which would generate a new id and
+  // lose all of that. Only the id is taken from the renderer; the account
+  // itself comes from what accounts:delete set aside.
+  ipcMain.handle(channels.ACCOUNTS_RESTORE, (_e, { account } = {}) => {
     const accounts = getAccounts();
-    if (!accounts.find((a) => a.id === account.id)) {
-      if (typeof index === 'number' && index >= 0 && index <= accounts.length) {
-        accounts.splice(index, 0, account);
-      } else {
-        accounts.push(account);
-      }
+    const id = account && account.id;
+    const stash = recentlyDeleted.get(id);
+    if (stash && !accounts.find((a) => a.id === id)) {
+      accounts.splice(Math.min(stash.index, accounts.length), 0, stash.account);
       saveAccounts(accounts);
+    }
+    if (stash) {
+      clearTimeout(stash.timer);
+      recentlyDeleted.delete(id);
     }
     return accounts.map(sanitizeAccount);
   });
@@ -82,7 +137,7 @@ function registerAccountsIpc() {
     const accounts = getAccounts();
     const byId = new Map(accounts.map((a) => [a.id, a]));
     const reordered = [];
-    for (const id of orderedIds) {
+    for (const id of Array.isArray(orderedIds) ? orderedIds : []) {
       if (byId.has(id)) {
         reordered.push(byId.get(id));
         byId.delete(id);
@@ -93,10 +148,11 @@ function registerAccountsIpc() {
     return reordered.map(sanitizeAccount);
   });
 
-  ipcMain.handle(channels.ACCOUNTS_SET_GOAL, (_e, { id, tier, division }) => {
+  ipcMain.handle(channels.ACCOUNTS_SET_GOAL, (_e, { id, tier, division } = {}) => {
     const accounts = getAccounts();
     const idx = accounts.findIndex((a) => a.id === id);
     if (idx === -1) return { ok: false, error: 'NOT_FOUND' };
+    if (!isKnownTier(tier) || (division != null && !isKnownDivision(division))) return { ok: false, error: 'INVALID_GOAL' };
 
     const goal = setAccountGoal(accounts[idx], tier, division);
     const goalProgress = accounts[idx].cache ? computeGoalProgress(accounts[idx], accounts[idx].cache) : null;
@@ -150,11 +206,13 @@ function registerAccountsIpc() {
     try {
       const plaintext = decryptPassword(account.encryptedPassword);
       clipboard.writeText(plaintext);
+      pendingClipboardPassword = plaintext;
       // Auto-clear after a delay, same convention as Bitwarden/1Password —
       // only if the clipboard still holds exactly what was just written, so
       // this can't clobber something else the user copied in the meantime.
       setTimeout(() => {
         if (clipboard.readText() === plaintext) clipboard.clear();
+        if (pendingClipboardPassword === plaintext) pendingClipboardPassword = null;
       }, CLIPBOARD_CLEAR_DELAY_MS);
       return { ok: true };
     } catch (e) {
@@ -163,4 +221,4 @@ function registerAccountsIpc() {
   });
 }
 
-module.exports = { registerAccountsIpc };
+module.exports = { registerAccountsIpc, clearCopiedPassword };

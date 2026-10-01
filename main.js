@@ -1,10 +1,10 @@
 'use strict';
 
-const { app, BrowserWindow, Menu } = require('electron');
+const { app, BrowserWindow, Menu, dialog, shell } = require('electron');
 const path = require('path');
 
 const { registerSettingsIpc } = require('./ipc/settingsIpc');
-const { registerAccountsIpc } = require('./ipc/accountsIpc');
+const { registerAccountsIpc, clearCopiedPassword } = require('./ipc/accountsIpc');
 const { registerRiotDataIpc } = require('./ipc/riotDataIpc');
 const { registerMasteryIpc } = require('./ipc/masteryIpc');
 const { registerBackupIpc } = require('./ipc/backupIpc');
@@ -13,13 +13,15 @@ const { registerMiscIpc } = require('./ipc/miscIpc');
 const { registerLeagueClientIpc } = require('./ipc/leagueClientIpc');
 const { registerUpdateIpc } = require('./ipc/updateIpc');
 const { initAutoUpdater } = require('./lib/updater');
+const { createTray, hasTray } = require('./lib/tray');
+const { registerTrayIpc } = require('./ipc/trayIpc');
 
 const { checkApiKeyExpiry } = require('./lib/notifications');
 const { refreshMasteryIfStale } = require('./lib/mastery');
 const { runAutoBackupIfDue } = require('./lib/backup');
 const { runCloudBackupIfDue } = require('./lib/cloudBackup');
 const { HOUR } = require('./lib/constants');
-const { getSettings } = require('./lib/store');
+const { getSettings, setAccountsRecoveryHandler } = require('./lib/store');
 const { applyLaunchOnStartup } = require('./lib/autoLaunch');
 
 // Only one instance should ever be running. Without this, launching the app
@@ -39,9 +41,15 @@ app.on('second-instance', () => {
   const win = BrowserWindow.getAllWindows()[0];
   if (win) {
     if (win.isMinimized()) win.restore();
+    win.show(); // it may be hidden in the tray
     win.focus();
   }
 });
+
+// Set once a real quit is under way (tray "Quit", an update install, the OS
+// shutting down), so the close-to-tray handler below lets the window close.
+let isQuitting = false;
+app.on('before-quit', () => { isQuitting = true; });
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -55,6 +63,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
       // Without this, Chromium throttles the renderer's setInterval timers
       // once the window loses focus — which is exactly what happens the
       // whole time you're actually playing League (the game has focus, this
@@ -64,11 +73,51 @@ function createWindow() {
     },
   });
   win.setMenuBarVisibility(false);
+  // The window only ever shows our own bundled page. Any attempt to navigate
+  // it elsewhere or open a new window (an injected link, a drag-and-dropped
+  // URL) is blocked — a remote page loaded here would still get the
+  // preload's window.api. Real web links go to the system browser instead.
+  win.webContents.on('will-navigate', (e, url) => {
+    if (url !== win.webContents.getURL()) e.preventDefault();
+  });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
   win.webContents.on('console-message', (_e, level, message, line, sourceId) => {
     console.log(`[renderer] ${message} (${sourceId}:${line})`);
   });
+  // "Keep running in the tray": closing the window just hides it — the
+  // League Client poll and LP capture keep going. The tray icon brings it
+  // back, and its Quit really quits.
+  win.on('close', (e) => {
+    if (!isQuitting && hasTray() && getSettings().closeToTray) {
+      e.preventDefault();
+      win.hide();
+    }
+  });
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
+  return win;
 }
+
+// accounts.json was unreadable and has been moved aside (see getAccounts in
+// lib/store.js) — tell the user what happened and where the original went,
+// rather than silently showing fewer (or no) accounts.
+setAccountsRecoveryHandler(({ quarantinedTo, recoveredFromBackup }) => {
+  const show = () => dialog.showMessageBox({
+    type: 'warning',
+    title: 'Account list recovered',
+    message: recoveredFromBackup
+      ? 'Your account list file was damaged, so it was restored from its automatic backup copy.'
+      : 'Your account list file was damaged and no backup copy was available.',
+    detail: `The damaged file was kept, not deleted:
+${quarantinedTo}
+
+You can also restore from a backup in Settings.`,
+  });
+  if (app.isReady()) show();
+  else app.whenReady().then(show);
+});
 
 registerSettingsIpc();
 registerAccountsIpc();
@@ -79,6 +128,7 @@ registerCloudBackupIpc();
 registerMiscIpc();
 registerLeagueClientIpc();
 registerUpdateIpc();
+registerTrayIpc();
 
 app.whenReady().then(() => {
   // The menu bar's already hidden, but Electron's default menu still
@@ -87,6 +137,14 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
 
   createWindow();
+  // Best-effort: a tray that can't be created (no tray area, a bad icon)
+  // must not take the rest of startup down with it. hasTray() tells the
+  // close handler there's no way back from a hidden window.
+  try {
+    createTray(() => BrowserWindow.getAllWindows()[0] || null);
+  } catch (e) {
+    console.error('Tray unavailable:', e && e.message ? e.message : e);
+  }
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
@@ -105,6 +163,10 @@ app.whenReady().then(() => {
   setInterval(runAutoBackupIfDue, 6 * HOUR);
   setInterval(runCloudBackupIfDue, 6 * HOUR);
 });
+
+// A copied password would otherwise outlive the app if it quits within the
+// 30-second auto-clear window.
+app.on('before-quit', clearCopiedPassword);
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

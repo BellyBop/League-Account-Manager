@@ -9,17 +9,42 @@
   --gold-bright: #f0e6d2;
   --blue: #0ac8e6;
   --win: #2fce7c;
-  --loss: #e0475a;
+  --loss: #ec5a6c; /* 4.8:1+ on the panels (WCAG AA for small text) */
   --danger: #e0475a;
+  --bg-glow: #14203a;
+  --topbar-bg: rgba(10, 14, 20, 0.85);
+  --bg-panel-end: #0e131e;
   --radius: 12px;
   font-size: 15px;
+}
+
+/* ---------- Appearance (Settings → Appearance) ----------
+   applyAppearance() in renderer.js sets data-accent / data-theme on <html>.
+   The accent drives --gold / --gold-bright (the names predate the option);
+   every accent is light enough for the dark label text on top of it. Themes
+   only swap the background/panel/border palette — all stay dark so text
+   contrast is unchanged. */
+:root[data-accent="blue"]   { --gold: #4fb3e8; --gold-bright: #d6efff; }
+:root[data-accent="purple"] { --gold: #b07ce8; --gold-bright: #ece0ff; }
+:root[data-accent="green"]  { --gold: #4cc38a; --gold-bright: #d9f7e8; }
+:root[data-accent="red"]    { --gold: #e8707a; --gold-bright: #ffe0e3; }
+:root[data-accent="pink"]   { --gold: #e879b9; --gold-bright: #ffe3f3; }
+
+:root[data-theme="midnight"] {
+  --bg: #05070b; --bg-panel: #0c1018; --bg-panel-2: #111723; --border: #1e2737; --bg-glow: #0e1626;
+  --topbar-bg: rgba(5, 7, 11, 0.85); --bg-panel-end: #080b11;
+}
+:root[data-theme="slate"] {
+  --bg: #121315; --bg-panel: #1b1d21; --bg-panel-2: #22252b; --border: #353a43; --bg-glow: #23262d;
+  --topbar-bg: rgba(18, 19, 21, 0.85); --bg-panel-end: #16171a;
+  --text-dim: #9da3ad;
 }
 
 * { box-sizing: border-box; }
 
 body {
   margin: 0;
-  background: radial-gradient(1200px 600px at 50% -10%, #14203a 0%, var(--bg) 60%);
+  background: radial-gradient(1200px 600px at 50% -10%, var(--bg-glow) 0%, var(--bg) 60%);
   color: var(--text);
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
   min-height: 100vh;
@@ -36,7 +61,7 @@ body {
   border-bottom: 1px solid var(--border);
   position: sticky;
   top: 0;
-  background: rgba(10, 14, 20, 0.85);
+  background: var(--topbar-bg);
   backdrop-filter: blur(8px);
   z-index: 10;
 }
@@ -119,6 +144,44 @@ body {
 }
 .search-clear:hover { color: var(--text); background: var(--bg-panel); }
 
+/* ---------- Filters popover ---------- */
+.filter-wrap { position: relative; }
+.filter-btn { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; height: 100%; }
+.filter-btn:hover { border-color: var(--gold); }
+.filter-btn.filtering { border-color: var(--gold); color: var(--gold-bright); }
+.filter-count {
+  min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 9px;
+  background: var(--gold); color: var(--bg);
+  font-size: 11px; font-weight: 700; line-height: 18px; text-align: center;
+}
+.filter-panel {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 50;
+  width: 340px;
+  padding: 14px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.filter-panel.hidden { display: none; }
+.filter-section-title {
+  margin-top: 4px; padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-dim);
+}
+#filterRankRows { display: flex; flex-direction: column; gap: 8px; }
+.filter-row { display: flex; align-items: center; gap: 8px; }
+.filter-row-label { width: 64px; flex-shrink: 0; font-size: 13px; color: var(--text); }
+.filter-row .filter-select { flex: 1; min-width: 0; padding: 6px 8px; font-size: 13px; }
+.filter-to { font-size: 12px; color: var(--text-dim); }
+.filter-panel-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  padding-top: 10px; border-top: 1px solid var(--border);
+}
+.filter-match-count { font-size: 12px; color: var(--text-dim); }
+
 /* ---------- Active account widget ---------- */
 .active-account-widget {
   display: flex;
@@ -198,13 +261,58 @@ body {
 }
 .roster-chip .tier { font-weight: 700; }
 
-/* ---------- Solo Today badge (W/L + Net LP) — same box as the rank badges ---------- */
-.wl-badge { justify-content: center; }
-.wl-big { font-size: 22px; font-weight: 800; letter-spacing: 0.3px; }
+/* ---------- Today strip (per-queue tabs, W/L + Net LP) ---------- */
+/* A full-width bar under the rank badges, built like the goal bar below it:
+   label + queue tabs on the left, the selected queue's day on the right. The
+   left accent follows that day (green up, red down), the way the rank
+   badges' accent follows tier. */
+.today-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--bg-panel-2);
+  border: 1px solid var(--border);
+  border-left-width: 4px;
+}
+.today-strip.today-up { border-left-color: var(--win); }
+.today-strip.today-down { border-left-color: var(--loss); }
+.today-head { display: flex; align-items: center; gap: 14px; }
+.today-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-dim); }
+.today-tabs { display: flex; gap: 12px; padding-left: 14px; border-left: 1px solid var(--border); }
+.today-tab {
+  position: relative;
+  padding: 3px 0;
+  font: inherit;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-dim);
+  background: none;
+  border: none;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+.today-tab:hover { color: var(--text); }
+.today-tab.active { color: var(--gold-bright); font-weight: 600; }
+.today-tab.active::after {
+  content: '';
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--gold);
+}
+.today-tab:focus-visible { outline: 1px solid var(--gold); outline-offset: 2px; border-radius: 2px; }
+.today-body { display: flex; align-items: baseline; gap: 14px; }
+.wl-big { font-size: 15px; font-weight: 700; }
 .wl-big .w { color: var(--win); }
 .wl-big .l { color: var(--loss); }
 .wl-big.wl-empty { font-size: 13px; font-weight: 400; color: var(--text-dim); }
-.lp-sub { font-size: 11px; font-weight: 600; color: var(--text-dim); }
+.lp-sub { font-size: 12px; font-weight: 600; color: var(--text-dim); }
 .lp-sub.gain { color: var(--win); }
 .lp-sub.drop { color: var(--loss); }
 .lp-sub.lp-empty { font-weight: 400; }
@@ -263,7 +371,7 @@ body {
 }
 
 .card {
-  background: linear-gradient(180deg, var(--bg-panel) 0%, #0e131e 100%);
+  background: linear-gradient(180deg, var(--bg-panel) 0%, var(--bg-panel-end) 100%);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 18px;
@@ -325,12 +433,13 @@ body {
 .card-ign.copied { color: var(--win); }
 .card-ign .tag { color: var(--text-dim); font-weight: 400; }
 .card-sub { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
-.card-meta { font-size: 11px; color: var(--text-dim); margin-top: 2px; opacity: 0.8; }
+.card-meta { font-size: 11px; color: var(--text-dim); margin-top: 2px; }
 
 .card-head-actions { display: flex; gap: 6px; flex-shrink: 0; }
 
 /* ---------- Rank ---------- */
 .rank-row { display: flex; gap: 10px; flex-wrap: wrap; }
+.rank-row > .rank-badge { flex: 1 1 130px; }
 .rank-badge {
   display: flex; flex-direction: column; gap: 2px;
   padding: 8px 12px;
@@ -399,7 +508,6 @@ body {
   font-size: 11px; text-transform: uppercase; letter-spacing: 1px;
   color: var(--text-dim); margin-bottom: 2px;
 }
-.games-hint { font-size: 11px; color: var(--text-dim); opacity: 0.75; margin-bottom: 8px; }
 .games-row { display: flex; gap: 10px; }
 .game {
   position: relative;
@@ -414,7 +522,9 @@ body {
 /* Games that don't (or can't yet) count toward Solo LP Today — a different
    queue, a remake, or from before today's tracking baseline — get a dimmed,
    neutral border instead of win/loss coloring, plus a small corner badge. */
-.game.other-queue, .game.remake { border-color: var(--border); opacity: 0.6; }
+/* Dim the picture, not the text — the K/D/A and queue badge stay readable. */
+.game.other-queue, .game.remake { border-color: var(--border); }
+.game.other-queue img, .game.remake img { opacity: 0.5; }
 .game img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .game .queue-badge {
   position: absolute; top: 2px; right: 2px;
@@ -643,9 +753,10 @@ body.compact .rank-badge { padding: 5px 8px; min-width: 0; flex: 1; gap: 1px; }
 body.compact .rank-badge .queue { font-size: 9px; }
 body.compact .rank-badge .tier { font-size: 12px; }
 body.compact .rank-badge .wl { font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-body.compact .wl-big { font-size: 15px; }
+body.compact .today-strip { padding: 5px 10px; }
+body.compact .wl-big { font-size: 12px; }
 body.compact .wl-big.wl-empty { font-size: 10px; }
-body.compact .lp-sub { font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.compact .lp-sub { font-size: 10px; white-space: nowrap; }
 
 body.compact .goal-block { padding: 6px 10px; }
 body.compact .goal-name, body.compact .goal-status { font-size: 11px; }
@@ -657,3 +768,123 @@ body.compact .games-block .section-title, body.compact .notes-block .section-tit
 
 body.compact .notes-block textarea { min-height: 32px; font-size: 12px; padding: 6px 8px; }
 body.compact .notes-row { margin-top: 4px; }
+
+/* ---------- Custom tags ---------- */
+/* Each tag gets a stable hue from its name (--tag-hue, set in renderer.js
+   tagHue) — used only for the dot and border, so text stays the regular,
+   high-contrast colour whatever the hue. */
+.tag-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid hsl(var(--tag-hue, 40) 45% 38%);
+  background: hsl(var(--tag-hue, 40) 40% 16%);
+  color: var(--text);
+  font: inherit; font-size: 11px; line-height: 16px;
+  white-space: nowrap;
+}
+.tag-chip::before {
+  content: '';
+  width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+  background: hsl(var(--tag-hue, 40) 70% 62%);
+}
+.tag-chip-text { overflow: hidden; text-overflow: ellipsis; }
+button.tag-chip { cursor: pointer; transition: border-color 0.15s ease, background 0.15s ease; }
+button.tag-chip:hover { border-color: hsl(var(--tag-hue, 40) 60% 55%); }
+button.tag-chip:focus-visible { outline: 1px solid var(--gold); outline-offset: 2px; }
+button.tag-chip[aria-pressed="true"] {
+  border-color: var(--gold);
+  background: hsl(var(--tag-hue, 40) 45% 24%);
+  box-shadow: inset 0 0 0 1px var(--gold);
+}
+
+.card-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+
+/* Edit-modal tag editor: chips and a borderless input inside one field box. */
+.field-group { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-dim); }
+.tag-editor {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  min-height: 40px;
+  padding: 6px 8px;
+  background: var(--bg-panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: text;
+}
+.tag-editor:focus-within { border-color: var(--gold); }
+.modal .tag-editor .tag-editor-input {
+  flex: 1; min-width: 110px;
+  padding: 3px 2px;
+  background: none; border: none; border-radius: 0;
+}
+.modal .tag-editor .tag-editor-input:focus { border: none; }
+.tag-remove {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; margin-right: -4px;
+  padding: 0; border: none; border-radius: 50%;
+  background: none; color: var(--text-dim);
+  font-size: 13px; line-height: 1; cursor: pointer;
+}
+.tag-remove:hover, .tag-remove:focus-visible { color: var(--text); background: rgba(255, 255, 255, 0.1); outline: none; }
+
+/* Filters popover: tag toggles + Any/All switch. */
+.filter-section-head { display: flex; align-items: center; justify-content: space-between; }
+.filter-tag-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.filter-tag-empty { font-size: 12px; color: var(--text-dim); }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.seg-btn {
+  padding: 2px 9px;
+  background: none; border: none;
+  color: var(--text-dim);
+  font: inherit; font-size: 10px; letter-spacing: 0.5px; text-transform: uppercase;
+  cursor: pointer;
+}
+.seg-btn + .seg-btn { border-left: 1px solid var(--border); }
+.seg-btn:hover { color: var(--text); }
+.seg-btn[aria-checked="true"] { background: var(--bg-panel-2); color: var(--gold-bright); }
+.seg-btn:focus-visible { outline: 1px solid var(--gold); outline-offset: -1px; }
+
+/* ---------- Appearance pickers ---------- */
+.swatches { display: flex; gap: 10px; flex-wrap: wrap; }
+.swatch {
+  width: 28px; height: 28px; padding: 0;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: var(--swatch);
+  box-shadow: inset 0 0 0 2px var(--bg-panel-2);
+  cursor: pointer;
+}
+.swatch[aria-checked="true"] { border-color: var(--text); }
+.swatch:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* ---------- Playtime today (Today strip) ---------- */
+.today-playtime { font-size: 11px; color: var(--text-dim); white-space: nowrap; }
+
+/* ---------- Find champion / skin across accounts ---------- */
+.find-results { display: flex; flex-direction: column; gap: 8px; min-height: 60px; max-height: 55vh; overflow-y: auto; }
+.find-empty { font-size: 13px; color: var(--text-dim); padding: 8px 2px; }
+.find-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 8px 10px;
+  background: var(--bg-panel-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.find-item img { width: 44px; height: 44px; border-radius: 6px; object-fit: cover; flex-shrink: 0; background: var(--bg); }
+.find-item.skin img { width: 78px; height: 44px; }
+.find-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.find-name { font-size: 14px; font-weight: 600; color: var(--text); }
+.find-sub { font-size: 11px; color: var(--text-dim); }
+.find-owners { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.find-owner {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--gold);
+  background: none;
+  color: var(--gold-bright);
+  font: inherit; font-size: 11px;
+  cursor: pointer;
+}
+.find-owner:hover, .find-owner:focus-visible { background: var(--bg); outline: none; }
+.find-missing { font-size: 11px; color: var(--text-dim); }

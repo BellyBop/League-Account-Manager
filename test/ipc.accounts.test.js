@@ -1,0 +1,279 @@
+'use strict';
+
+// ipc/accountsIpc.js, ipc/settingsIpc.js and ipc/miscIpc.js handlers, called
+// directly through a captured ipcMain.handle registry.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const { installElectronStub, stubModule, fromRoot } = require('./helpers/stubs');
+
+const env = installElectronStub();
+const { invoke, userDataDir, clipboardState, opened } = env;
+
+// miscIpc pulls in the Riot Client / LCU helpers — keep those off the real machine.
+stubModule(fromRoot('lib/riotClient.js'), {
+  findRiotClientPath: () => null,
+  endRiotClientSession: async () => ({ ok: true }),
+  readInstallManifest: () => null,
+  localApiRequest: async () => { throw new Error('no LCU in tests'); },
+});
+stubModule(fromRoot('lib/leagueClientApi.js'), {
+  getCurrentSummoner: async () => ({ signedIn: false }),
+  closeLeagueClient: async () => ({ ok: true }),
+});
+
+const ch = require('../ipcChannels');
+const store = require('../lib/store');
+const { decryptPassword } = require('../lib/accountSecrets');
+require('../ipc/accountsIpc').registerAccountsIpc();
+require('../ipc/settingsIpc').registerSettingsIpc();
+require('../ipc/miscIpc').registerMiscIpc();
+
+function reset() {
+  for (const f of fs.readdirSync(userDataDir)) fs.rmSync(path.join(userDataDir, f), { recursive: true, force: true });
+  clipboardState.text = '';
+  opened.length = 0;
+}
+test.beforeEach(reset);
+
+const addAccount = (fields = {}) => invoke(ch.ACCOUNTS_ADD, { label: 'Main', riotId: 'A#1', region: 'oce', ...fields });
+
+test('accounts', async (t) => {
+  await t.test('add fills defaults (region from settings) and returns sanitized accounts', () => {
+    store.saveSettings({ ...store.getSettings(), defaultRegion: 'euw' });
+    const list = invoke(ch.ACCOUNTS_ADD, {});
+    assert.equal(list.length, 1);
+    assert.equal(list[0].label, 'Smurf');
+    assert.equal(list[0].region, 'euw');
+    assert.equal(list[0].hasPassword, false);
+    assert.equal(typeof list[0].id, 'string');
+  });
+
+  await t.test('add ignores fields outside its whitelist', () => {
+    const [a] = invoke(ch.ACCOUNTS_ADD, { riotId: 'A#1', encryptedPassword: 'x', cache: { puuid: 'evil' } });
+    assert.equal(a.hasPassword, false);
+    assert.equal(a.cache, null);
+  });
+
+  await t.test('password is encrypted at rest and never returned to the renderer', () => {
+    const [a] = addAccount();
+    assert.deepEqual(invoke(ch.ACCOUNTS_SET_PASSWORD, { id: a.id, password: 'hunter2' }), { ok: true });
+    const raw = fs.readFileSync(store.accountsPath(), 'utf8');
+    assert.ok(!raw.includes('hunter2'));
+    assert.equal(decryptPassword(store.getAccounts()[0].encryptedPassword), 'hunter2');
+
+    const fromRenderer = invoke(ch.ACCOUNTS_GET);
+    assert.equal(fromRenderer[0].hasPassword, true);
+    assert.equal('encryptedPassword' in fromRenderer[0], false);
+    for (const channel of [ch.ACCOUNTS_UPDATE, ch.ACCOUNTS_REORDER]) {
+      const arg = channel === ch.ACCOUNTS_UPDATE ? { id: a.id, changes: { notes: 'x' } } : [a.id];
+      assert.equal('encryptedPassword' in invoke(channel, arg)[0], false, channel);
+    }
+  });
+
+  await t.test('empty password clears a saved one', () => {
+    const [a] = addAccount();
+    invoke(ch.ACCOUNTS_SET_PASSWORD, { id: a.id, password: 'pw' });
+    invoke(ch.ACCOUNTS_SET_PASSWORD, { id: a.id, password: '' });
+    assert.equal('encryptedPassword' in store.getAccounts()[0], false);
+  });
+
+  await t.test('set password surfaces encryption being unavailable', (t) => {
+    const [a] = addAccount();
+    env.electron.safeStorage.available = false;
+    t.after(() => { env.electron.safeStorage.available = true; });
+    assert.deepEqual(invoke(ch.ACCOUNTS_SET_PASSWORD, { id: a.id, password: 'pw' }), { ok: false, error: 'ENCRYPTION_UNAVAILABLE' });
+  });
+
+  await t.test('copy password writes the clipboard and clears it after 30s only if unchanged', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const [a] = addAccount();
+    invoke(ch.ACCOUNTS_SET_PASSWORD, { id: a.id, password: 'pw-1' });
+    assert.deepEqual(invoke(ch.ACCOUNTS_COPY_PASSWORD, a.id), { ok: true });
+    assert.equal(clipboardState.text, 'pw-1');
+    t.mock.timers.tick(29_999);
+    assert.equal(clipboardState.text, 'pw-1');
+    t.mock.timers.tick(1);
+    assert.equal(clipboardState.text, '');
+
+    invoke(ch.ACCOUNTS_COPY_PASSWORD, a.id);
+    clipboardState.text = 'something the user copied since';
+    t.mock.timers.tick(30_000);
+    assert.equal(clipboardState.text, 'something the user copied since');
+  });
+
+  await t.test('copy password errors', () => {
+    const [a] = addAccount();
+    assert.deepEqual(invoke(ch.ACCOUNTS_COPY_PASSWORD, a.id), { ok: false, error: 'NO_PASSWORD' });
+    assert.deepEqual(invoke(ch.ACCOUNTS_COPY_PASSWORD, 'nope'), { ok: false, error: 'NO_PASSWORD' });
+    const accounts = store.getAccounts();
+    accounts[0].encryptedPassword = Buffer.from('not-ours').toString('base64');
+    store.saveAccounts(accounts);
+    assert.deepEqual(invoke(ch.ACCOUNTS_COPY_PASSWORD, a.id), { ok: false, error: 'DECRYPT_FAILED' });
+  });
+
+  await t.test('get recomputes netLpToday from the log every time', (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 2, 5, 3) });
+    const [a] = addAccount();
+    const accounts = store.getAccounts();
+    accounts[0].lpLog = [{ queue: 'flex', lpChange: 12, capturedAt: Date.now() }];
+    accounts[0].netLpToday = { stale: true };
+    store.saveAccounts(accounts);
+    const [got] = invoke(ch.ACCOUNTS_GET);
+    assert.equal(got.id, a.id);
+    assert.equal(got.netLpToday.flex.total, 12);
+  });
+
+  await t.test('reorder keeps unknown ids out and appends accounts missing from the list', () => {
+    addAccount({ riotId: 'A#1' });
+    addAccount({ riotId: 'B#2' });
+    const list = addAccount({ riotId: 'C#3' });
+    const [a, b, c] = list.map((x) => x.id);
+    const out = invoke(ch.ACCOUNTS_REORDER, [c, 'ghost', a]);
+    assert.deepEqual(out.map((x) => x.id), [c, a, b]);
+  });
+
+  await t.test('delete + restore at the original index', () => {
+    addAccount({ riotId: 'A#1' });
+    const list = addAccount({ riotId: 'B#2' });
+    const victim = list[0];
+    invoke(ch.ACCOUNTS_DELETE, victim.id);
+    const restored = invoke(ch.ACCOUNTS_RESTORE, { account: victim, index: 0 });
+    assert.equal(restored[0].id, victim.id);
+    // Restoring twice is a no-op.
+    assert.equal(invoke(ch.ACCOUNTS_RESTORE, { account: victim, index: 0 }).length, 2);
+  });
+
+  await t.test(
+    'undo-delete keeps the saved password',
+    () => {
+      const [a] = addAccount();
+      invoke(ch.ACCOUNTS_SET_PASSWORD, { id: a.id, password: 'pw' });
+      const rendererCopy = invoke(ch.ACCOUNTS_GET)[0]; // what renderer.js deleteAccount() keeps for undo
+      invoke(ch.ACCOUNTS_DELETE, a.id);
+      invoke(ch.ACCOUNTS_RESTORE, { account: rendererCopy, index: 0 });
+      const saved = store.getAccounts()[0];
+      assert.ok(saved.encryptedPassword, 'saved password was lost');
+      assert.equal(decryptPassword(saved.encryptedPassword), 'pw');
+      assert.equal('hasPassword' in saved, false, 'renderer-only field leaked to disk');
+    }
+  );
+
+  await t.test(
+    'accounts:update only accepts known editable fields',
+    () => {
+      const [a] = addAccount();
+      invoke(ch.ACCOUNTS_UPDATE, { id: a.id, changes: { notes: 'ok', password: 'plaintext!', id: 'hijack' } });
+      const raw = fs.readFileSync(store.accountsPath(), 'utf8');
+      assert.ok(!raw.includes('plaintext!'));
+      assert.equal(store.getAccounts()[0].id, a.id);
+    }
+  );
+
+  await t.test('goal set/clear and NOT_FOUND', () => {
+    const [a] = addAccount();
+    const res = invoke(ch.ACCOUNTS_SET_GOAL, { id: a.id, tier: 'GOLD', division: 'II' });
+    assert.equal(res.ok, true);
+    assert.deepEqual({ tier: res.goal.tier, rank: res.goal.rank }, { tier: 'GOLD', rank: 'II' });
+    assert.equal(res.goalProgress, null, 'no cache yet');
+    assert.deepEqual(invoke(ch.ACCOUNTS_CLEAR_GOAL, a.id), { ok: true });
+    assert.equal(store.getAccounts()[0].goal, null);
+    assert.deepEqual(invoke(ch.ACCOUNTS_SET_GOAL, { id: 'x', tier: 'GOLD' }), { ok: false, error: 'NOT_FOUND' });
+    assert.deepEqual(invoke(ch.ACCOUNTS_CLEAR_GOAL, 'x'), { ok: false, error: 'NOT_FOUND' });
+  });
+});
+
+test('settings', async (t) => {
+  await t.test('get hides the passphrase blobs and exposes only whether one is set', () => {
+    store.saveSettings({ ...store.getSettings(), backupPassphraseEncrypted: 'blob', backupVerifier: { v: 1 } });
+    const s = invoke(ch.SETTINGS_GET);
+    assert.equal('backupPassphraseEncrypted' in s, false);
+    assert.equal('backupVerifier' in s, false);
+    assert.equal(s.backupPassphraseSet, true);
+  });
+
+  await t.test('save cannot overwrite the passphrase blobs', () => {
+    store.saveSettings({ ...store.getSettings(), backupPassphraseEncrypted: 'blob' });
+    invoke(ch.SETTINGS_SAVE, { backupPassphraseEncrypted: 'evil', backupVerifier: 'evil', backupPassphraseSet: false, compactView: true });
+    const s = store.getSettings();
+    assert.equal(s.backupPassphraseEncrypted, 'blob');
+    assert.equal(s.compactView, true);
+    assert.equal('backupPassphraseSet' in s, false);
+  });
+
+  await t.test('apiKeySavedAt is stamped only when the key actually changes', (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: 5000 });
+    invoke(ch.SETTINGS_SAVE, { apiKey: 'RGAPI-1' });
+    assert.equal(store.getSettings().apiKeySavedAt, 5000);
+    t.mock.timers.setTime(9000);
+    invoke(ch.SETTINGS_SAVE, { apiKey: 'RGAPI-1', zoomLevel: 1 });
+    assert.equal(store.getSettings().apiKeySavedAt, 5000);
+    // An empty key field means "keep the saved key" (the renderer never sees
+    // the key, so it can't pre-fill it).
+    invoke(ch.SETTINGS_SAVE, { apiKey: '' });
+    assert.equal(store.getSettings().apiKey, 'RGAPI-1');
+    assert.equal(store.getSettings().apiKeySavedAt, 5000);
+    t.mock.timers.setTime(12000);
+    invoke(ch.SETTINGS_SAVE, { apiKey: 'RGAPI-2' });
+    assert.equal(store.getSettings().apiKeySavedAt, 12000);
+  });
+
+  await t.test('partial saves merge with what is on disk', () => {
+    invoke(ch.SETTINGS_SAVE, { apiKey: 'RGAPI-1', compactView: true });
+    invoke(ch.SETTINGS_SAVE, { zoomLevel: 2 });
+    const s = store.getSettings();
+    assert.equal(s.apiKey, 'RGAPI-1');
+    assert.equal(s.compactView, true);
+    assert.equal(s.zoomLevel, 2);
+  });
+
+  await t.test('the API key is never returned to the renderer — only whether one is set and its last 4 chars', () => {
+    const saved = invoke(ch.SETTINGS_SAVE, { apiKey: 'RGAPI-secret' });
+    const got = invoke(ch.SETTINGS_GET);
+    for (const view of [saved, got]) {
+      assert.equal('apiKey' in view, false);
+      assert.ok(!JSON.stringify(view).includes('RGAPI-secret'));
+      assert.equal(view.apiKeySet, true);
+      assert.equal(view.apiKeyFormatOk, true);
+      assert.equal(view.apiKeyHint, 'cret');
+    }
+  });
+
+  await t.test(
+    'settings:save rejects values of the wrong type / unknown keys',
+    () => {
+      invoke(ch.SETTINGS_SAVE, { zoomLevel: 'huge', cloudBackupFolder: 'C:\\Windows\\System32', fivesQueueIds: [420] });
+      const s = store.getSettings();
+      assert.notEqual(s.zoomLevel, 'huge');
+      assert.notDeepEqual(s.fivesQueueIds, [420]);
+      assert.equal(s.cloudBackupFolder, '');
+      invoke(ch.SETTINGS_SAVE, { zoomLevel: 99, defaultRegion: '<b>', compactView: 'yes' });
+      const s2 = store.getSettings();
+      assert.equal(s2.zoomLevel, 8, 'clamped');
+      assert.equal(s2.defaultRegion, 'oce');
+      assert.equal(s2.compactView, false);
+    }
+  );
+});
+
+test('misc: shell:open only opens http(s) URLs', () => {
+  invoke(ch.SHELL_OPEN, 'https://www.op.gg/summoners/oce/A-1');
+  invoke(ch.SHELL_OPEN, 'http://example.com');
+  for (const bad of ['javascript:alert(1)', 'file:///C:/Windows/System32/calc.exe', 'ms-settings:', '\\\\evil\\share', ' https://x', 'HTTPS://upper.example', null, 42, { toString: () => 'https://x' }]) {
+    invoke(ch.SHELL_OPEN, bad);
+  }
+  assert.deepEqual(opened, ['https://www.op.gg/summoners/oce/A-1', 'http://example.com']);
+});
+
+test('misc: clipboard:write coerces non-strings to empty', () => {
+  invoke(ch.CLIPBOARD_WRITE, 'user#1');
+  assert.equal(clipboardState.text, 'user#1');
+  invoke(ch.CLIPBOARD_WRITE, { evil: true });
+  assert.equal(clipboardState.text, '');
+});
+
+test('misc: launching with no Riot Client installed', () => {
+  assert.deepEqual(invoke(ch.RIOTCLIENT_LAUNCH), { ok: false, error: 'CLIENT_NOT_FOUND' });
+});

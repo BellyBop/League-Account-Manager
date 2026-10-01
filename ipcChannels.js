@@ -19,6 +19,7 @@ module.exports = {
   ACCOUNTS_CLEAR_GOAL: 'accounts:clearGoal',
   ACCOUNTS_SET_PASSWORD: 'accounts:setPassword',
   ACCOUNTS_COPY_PASSWORD: 'accounts:copyPassword',
+  ACCOUNTS_EXPORT_CSV: 'accounts:exportCsv',
 
   RIOT_FETCH: 'riot:fetch',
   RIOT_REGIONS: 'riot:regions',
@@ -54,6 +55,11 @@ module.exports = {
   LEAGUE_CLIENT_STATUS: 'leagueClient:status',
 
   APP_GET_VERSION: 'app:getVersion',
+
+  // Renderer → main: what the tray icon's menu/tooltip should show.
+  TRAY_STATUS: 'tray:status',
+  // Main → renderer: the tray menu's "Refresh all accounts" was clicked.
+  TRAY_REFRESH_ALL: 'tray:refreshAll',
 
   UPDATE_STATUS: 'update:status',
   UPDATE_GET_STATUS: 'update:getStatus',

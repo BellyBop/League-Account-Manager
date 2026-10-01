@@ -57,7 +57,14 @@ function registerLeagueClientIpc() {
     // still shows after the client closes.
     let inventory = summoner.inventory || null;
     if (inventory) {
+      // The client reports a list it couldn't read yet as null (e.g. right
+      // after sign-in only the wallet has loaded). That's "unknown", not
+      // "owns nothing" — keep whatever this account had stored instead of
+      // saving empty lists over a complete collection.
+      const previous = (matched && matched.inventory) || {};
       const hadChampList = Array.isArray(inventory.ownedChampionIds);
+      const hadSkinList = Array.isArray(inventory.ownedSkins);
+      const prevHadChamps = previous.championsOwned != null && Array.isArray(previous.ownedChampionIds);
       let championsTotal = null;
       let ownedChampionIds = hadChampList ? inventory.ownedChampionIds : [];
       try {
@@ -70,13 +77,22 @@ function registerLeagueClientIpc() {
       } catch (e) {
         // Data Dragon unreachable — keep the raw client list as-is.
       }
+      // The same skin can come back more than once; keep one per id.
+      const ownedSkins = hadSkinList
+        ? [...new Map(inventory.ownedSkins.filter((s) => s && s.id != null).map((s) => [s.id, s])).values()]
+        : (Array.isArray(previous.ownedSkins) ? previous.ownedSkins : []);
       inventory = {
         blueEssence: inventory.blueEssence,
         riotPoints: inventory.riotPoints,
-        championsOwned: hadChampList ? ownedChampionIds.length : null,
-        championsTotal,
-        ownedChampionIds,
-        ownedSkins: Array.isArray(inventory.ownedSkins) ? inventory.ownedSkins : [],
+        championsOwned: hadChampList ? ownedChampionIds.length : (prevHadChamps ? previous.championsOwned : null),
+        // An old total is only reused alongside the old list it was computed
+        // for — paired with a fresh, unfiltered list (Data Dragon down) it
+        // could show more owned than total.
+        championsTotal: championsTotal != null ? championsTotal : (!hadChampList && previous.championsTotal != null ? previous.championsTotal : null),
+        ownedChampionIds: hadChampList ? ownedChampionIds : (prevHadChamps ? previous.ownedChampionIds : []),
+        ownedSkins,
+        // Lets Find tell "owns no skins" from "skins never loaded".
+        skinsLoaded: hadSkinList || previous.skinsLoaded === true,
         fetchedAt: inventory.fetchedAt,
       };
     }
