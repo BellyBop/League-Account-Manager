@@ -21,6 +21,11 @@ read your public match/rank data — everything else stays on your machine.
   compact/wide view
 - **Manual + automatic backups**, optionally to a cloud-synced folder too, and
   one-click "copy login + launch client" sign-in
+- **Honor level and penalties** — each card shows the account's honor level, plus a
+  warning when it's suspended, permanently banned, or chat/voice restricted, with when
+  it ends. Read from the League/Riot Client when that account signs in on this PC (a
+  suspended account only needs to sign in to the Riot Client), then kept on the card;
+  the warning clears itself once the penalty runs out
 - **Collective mastery widget** — top 5 champions by combined mastery across all accounts
 - Search by label, IGN, region, email, login, or notes
 - **Game details** — click any game in Last 5 games for the full scoreboard (both teams, runes, KDA, CS, damage, gold, vision, items, objectives) plus **Gold** and **XP** lead graphs

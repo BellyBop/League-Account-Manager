@@ -22,13 +22,67 @@ function sameInventory(a, b) {
   );
 }
 
+// Content-equality for a persisted standing (ignores fetchedAt).
+function sameStanding(a, b) {
+  if (!a || !b) return a === b;
+  return (
+    a.honorLevel === b.honorLevel &&
+    a.honorCheckpoint === b.honorCheckpoint &&
+    a.rewardsLocked === b.rewardsLocked &&
+    JSON.stringify(a.restrictions || []) === JSON.stringify(b.restrictions || [])
+  );
+}
+
+// Honor level + active suspensions / chat restrictions (see
+// getAccountStanding in lib/leagueClientApi.js), persisted onto whichever
+// tracked card has that puuid so the warning still shows once the client is
+// closed. Honor is only readable while League is open, so a Riot-Client-only
+// read (League closed / account suspended) keeps the last known honor.
+// Returns { accountId, standing } for the renderer, or null.
+function persistStanding(standing, fallbackAccount) {
+  if (!standing || !standing.puuid) return null;
+  const accounts = getAccounts();
+  // Same matching order as the signed-in widget below: puuid, then the
+  // caller's already-matched card, then the Riot ID (the usual case — the
+  // client's raw puuid differs from the API-key-scoped one cards cache).
+  const ign = standing.riotId ? standing.riotId.trim().toLowerCase() : null;
+  const target =
+    accounts.find((a) => a.cache && a.cache.puuid === standing.puuid) ||
+    (fallbackAccount ? accounts.find((a) => a.id === fallbackAccount.id) : null) ||
+    (ign ? accounts.find((a) => (a.riotId || '').trim().toLowerCase() === ign) : null);
+  if (!target) return null;
+  const previous = target.standing || {};
+  const next = {
+    honorLevel: standing.honorLevel != null ? standing.honorLevel : (previous.honorLevel ?? null),
+    honorCheckpoint: standing.honorLevel != null ? standing.honorCheckpoint : (previous.honorCheckpoint ?? null),
+    rewardsLocked: standing.honorLevel != null ? standing.rewardsLocked : (previous.rewardsLocked ?? null),
+    // An unreadable restriction list is "unknown", not "clean" — keep the
+    // last known one rather than silently clearing a ban warning.
+    restrictions: standing.restrictionsKnown ? standing.restrictions : (previous.restrictions || []),
+    fetchedAt: standing.fetchedAt,
+  };
+  if (!sameStanding(previous, next)) {
+    target.standing = next;
+    saveAccounts(accounts);
+  }
+  return { accountId: target.id, standing: next };
+}
+
 function registerLeagueClientIpc() {
   ipcMain.handle(channels.LEAGUE_CLIENT_STATUS, async (_e, opts) => {
     const summoner = await getCurrentSummoner(opts && opts.forceInventory);
     // Out of champ select / a game: forget the last live game, so the next
     // game always starts from a fresh lookup (see lib/liveGame.js).
     if (!isLivePhase(summoner.phase)) resetLiveGameCache();
-    if (!summoner.signedIn) return { signedIn: false, gameJustEnded: summoner.gameJustEnded || false };
+    if (!summoner.signedIn) {
+      const standingInfo = persistStanding(summoner.standing, null);
+      return {
+        signedIn: false,
+        gameJustEnded: summoner.gameJustEnded || false,
+        standing: standingInfo ? standingInfo.standing : null,
+        standingAccountId: standingInfo ? standingInfo.accountId : null,
+      };
+    }
 
     // Cross-reference against tracked accounts, so the widget can show which
     // of your cards (if any) this is, rather than just a name. Prefer puuid
@@ -53,6 +107,8 @@ function registerLeagueClientIpc() {
     }
 
     if (summoner.eogStats) saveEogDebugSnapshot(summoner.eogStats);
+
+    const standingInfo = persistStanding(summoner.standing, matched);
 
     // Blue Essence / RP / champions owned — only knowable from the local
     // client, so it's only ever for the signed-in account. The client's owned
@@ -126,6 +182,8 @@ function registerLeagueClientIpc() {
       matchedAccountId: matched ? matched.id : null,
       matchedLabel: matched ? matched.label : null,
       inventory,
+      standing: standingInfo ? standingInfo.standing : null,
+      standingAccountId: standingInfo ? standingInfo.accountId : null,
       gameJustEnded: summoner.gameJustEnded,
       lpDelta: summoner.lpDelta,
       phase: typeof summoner.phase === 'string' ? summoner.phase : null,

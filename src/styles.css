@@ -571,6 +571,31 @@ body {
 .notes-saved.show { opacity: 1; }
 
 .card-error { font-size: 13px; color: var(--loss); }
+
+/* ---------- Account standing: honor chip + ban / chat-restriction warning ---------- */
+.honor-chip { white-space: nowrap; cursor: help; }
+.honor-chip.honor-0, .honor-chip.honor-1 { color: var(--loss); }
+.honor-chip.honor-3, .honor-chip.honor-4, .honor-chip.honor-5 { color: var(--gold); }
+.standing-warning {
+  font-size: 12.5px;
+  font-weight: 600;
+  border-radius: 8px;
+  padding: 6px 10px;
+  border: 1px solid;
+  cursor: help;
+}
+.standing-warning .standing-line + .standing-line { margin-top: 3px; }
+.standing-severe {
+  color: var(--loss);
+  border-color: color-mix(in srgb, var(--loss) 55%, transparent);
+  background: color-mix(in srgb, var(--loss) 12%, transparent);
+}
+.standing-mild {
+  color: #e8b04a;
+  border-color: color-mix(in srgb, #e8b04a 50%, transparent);
+  background: color-mix(in srgb, #e8b04a 10%, transparent);
+}
+.card.card-suspended { border-color: color-mix(in srgb, var(--loss) 60%, var(--border)); }
 .card-loading { font-size: 13px; color: var(--text-dim); }
 
 /* ---------- Empty state ---------- */
@@ -735,6 +760,12 @@ body {
   font-size: 13px;
 }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px; }
+/* A modal is a flex column with a max height. Flex items shrink by default,
+   so a tall section would be squashed and its content would spill out under
+   whatever comes after it (e.g. the Close button landing on top of a
+   scoreboard row). Keep every section at its natural height; the modal itself
+   scrolls instead — or, where noted, one designated section does. */
+.modal > * { flex-shrink: 0; }
 .settings-version { text-align: center; margin-top: -6px; }
 
 /* ---------- Compact view ---------- */
@@ -902,7 +933,10 @@ button.tag-chip[aria-pressed="true"] {
 .find-missing { font-size: 11px; color: var(--text-dim); }
 
 /* ---------- Game details popup ---------- */
-.modal.modal-game { width: 940px; max-width: 95vw; }
+.modal.modal-game { width: 940px; max-width: 95vw; overflow: hidden; }
+/* In the game popup only the scoreboard / graph area scrolls, so the title,
+   tabs and Close button always stay in view. */
+.modal.modal-game .game-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .game-body { display: flex; flex-direction: column; gap: 14px; min-height: 80px; }
 .game-loading, .game-error { font-size: 13px; color: var(--text-dim); padding: 10px 2px; }
 .game-error { color: var(--loss); }

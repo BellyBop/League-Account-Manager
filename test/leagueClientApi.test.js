@@ -51,11 +51,12 @@ stubModule(fromRoot('lib/riotClient.js'), {
     }
   },
   findRiotClientPath: () => null,
+  readRiotClientLockfile: () => null,
   endRiotClientSession: async () => ({ ok: true }),
 });
 stubModule(fromRoot('lib/eogDebug.js'), { appendPhaseTrace: () => {}, saveEogDebugSnapshot: () => {} });
 
-const { getCurrentSummoner } = require('../lib/leagueClientApi');
+const { getCurrentSummoner, normalizeRestrictions, parseUserInfo } = require('../lib/leagueClientApi');
 
 // --- helpers ------------------------------------------------------------------
 const entry = (tier, division, leaguePoints, wins, losses) => ({ tier, division, leaguePoints, wins, losses });
@@ -267,5 +268,65 @@ test('a transient null phase at game end does not hide the transition', async (t
 test('client not running -> signedIn false and no delta', async () => {
   lcu.running = false;
   const res = await getCurrentSummoner(false);
-  assert.deepEqual(res, { signedIn: false, gameJustEnded: false, eogStats: null, lpDelta: null });
+  assert.deepEqual(res, { signedIn: false, gameJustEnded: false, eogStats: null, lpDelta: null, standing: null });
+});
+
+test('normalizeRestrictions: classifies, converts second-based expiry, drops expired and other-game penalties', () => {
+  const now = 1_800_000_000_000;
+  const out = normalizeRestrictions({ ban: { restrictions: [
+    { type: 'TEXT_CHAT_RESTRICTION', scope: 'lol', reason: 'X', dat: { expirationMillis: now + 1000 } },
+    { type: 'TIME_BAN', scope: 'lol', dat: { expirationMillis: now - 1 } },
+    { type: 'PERMANENT_BAN', scope: 'valorant' },
+    { type: 'TIME_BAN', scope: 'riot', exp: Math.floor(now / 1000) + 60 },
+    { type: 'PERMANENT_BAN' },
+    { type: 'QUEUE_LOCKOUT', dat: { gameData: { gamesRemaining: 3 } } },
+  ] } }, now);
+  assert.deepEqual(out.map((r) => r.kind), ['chat', 'suspension', 'permaban', 'queue']);
+  assert.equal(out[0].expiresAt, now + 1000);
+  assert.equal(out[1].expiresAt, (Math.floor(now / 1000) + 60) * 1000);
+  assert.equal(out[2].expiresAt, null);
+  assert.equal(out[3].gamesRemaining, 3);
+  assert.deepEqual(normalizeRestrictions({ ban: { restrictions: [] } }, now), []);
+  assert.deepEqual(normalizeRestrictions({}, now), []);
+});
+
+test('parseUserInfo: reads the LCU JWT wrapper and the Riot Client plain JSON alike', () => {
+  const payload = { sub: 'p', ban: { restrictions: [] } };
+  const jwt = 'h.' + Buffer.from(JSON.stringify(payload)).toString('base64url') + '.s';
+  assert.deepEqual(parseUserInfo(JSON.stringify({ userInfo: jwt })), payload);
+  assert.deepEqual(parseUserInfo(JSON.stringify(payload)), payload);
+  assert.deepEqual(parseUserInfo({ userInfo: JSON.stringify(payload) }), payload);
+  assert.equal(parseUserInfo('garbage'), null);
+});
+
+test('normalizeRestrictions: a real captured suspension (internal REPUTATION_* entries hidden)', () => {
+  const now = 1795940000000;
+  const gd = { productName: 'lol', gameLocation: 'OC1', triggerGameId: '1', additionalGameIds: [] };
+  const r = (type, exp) => ({ type, reason: 'INAPPROPRIATE_TEXT', scope: 'lol', dat: { expirationMillis: exp, gameLocation: 'OC1', gameData: gd } });
+  const out = normalizeRestrictions({ ban: { restrictions: [
+    r('REPUTATION_LIMIT', 0),
+    r('TEXT_CHAT_RESTRICTION', 1796292269160),
+    r('TIME_BAN', 1795946669193),
+    r('REPUTATION_LOCK_DARK_LAUNCH', 1796292269258),
+    r('VOICE_CHAT_MUTED', 1796292269291),
+  ] } }, now);
+  assert.deepEqual(out.map((x) => [x.kind, x.type, x.expiresAt]), [
+    ['chat', 'TEXT_CHAT_RESTRICTION', 1796292269160],
+    ['suspension', 'TIME_BAN', 1795946669193],
+    ['chat', 'VOICE_CHAT_MUTED', 1796292269291],
+  ]);
+});
+
+test('League open on its ban screen (not logged in) -> standing still read from the Riot Client', async () => {
+  lcu.running = true;
+  const saved = lcu.summoner;
+  lcu.summoner = null; // current-summoner answers with no puuid
+  try {
+    const res = await getCurrentSummoner(false);
+    assert.equal(res.signedIn, false);
+    assert.ok('standing' in res);
+    assert.ok(!lcu.calls.includes('/lol-honor-v2/v1/profile'), 'League honor is not trusted while logged out');
+  } finally {
+    lcu.summoner = saved;
+  }
 });

@@ -174,7 +174,7 @@ test('leagueClient:status', async (t) => {
   await t.test('not signed in', async (t) => {
     reset(t);
     lcuFake.next = { signedIn: false, gameJustEnded: false };
-    assert.deepEqual(await invoke(ch.LEAGUE_CLIENT_STATUS), { signedIn: false, gameJustEnded: false });
+    assert.deepEqual(await invoke(ch.LEAGUE_CLIENT_STATUS), { signedIn: false, gameJustEnded: false, standing: null, standingAccountId: null });
   });
 
   await t.test('records an LP delta onto the account matched by puuid', async (t) => {
@@ -205,6 +205,65 @@ test('leagueClient:status', async (t) => {
     const res = await invoke(ch.LEAGUE_CLIENT_STATUS);
     assert.equal(res.matchedAccountId, null);
     assert.equal(store.getAccounts()[0].lpLog, undefined);
+  });
+
+  await t.test('standing: honor + restrictions are stored on the puuid-matched card, only written on change', async (t) => {
+    reset(t);
+    seed({ cache: { puuid: 'p1' } });
+    const chat = { kind: 'chat', type: 'TEXT_CHAT_RESTRICTION', reason: '', expiresAt: NOW + 86400000, gamesRemaining: null };
+    const standing = { puuid: 'p1', honorLevel: 3, honorCheckpoint: 1, rewardsLocked: false, restrictions: [chat], restrictionsKnown: true, fetchedAt: NOW };
+    lcuFake.next = { signedIn: true, puuid: 'p1', gameName: 'A', tagLine: '1', gameJustEnded: false, lpDelta: null, standing };
+    const res = await invoke(ch.LEAGUE_CLIENT_STATUS);
+    assert.equal(res.standingAccountId, 'a1');
+    const saved = store.getAccounts()[0].standing;
+    assert.equal(saved.honorLevel, 3);
+    assert.deepEqual(saved.restrictions, [chat]);
+    const mtime = fs.statSync(store.accountsPath()).mtimeMs;
+    lcuFake.next = { ...lcuFake.next, standing: { ...standing, fetchedAt: NOW + 5 } };
+    await invoke(ch.LEAGUE_CLIENT_STATUS);
+    assert.equal(fs.statSync(store.accountsPath()).mtimeMs, mtime, 'unchanged standing -> no write');
+  });
+
+  await t.test('standing: a Riot-Client-only read (League closed) keeps the last honor and still records a ban', async (t) => {
+    reset(t);
+    seed({ cache: { puuid: 'p1' }, standing: { honorLevel: 2, honorCheckpoint: 0, rewardsLocked: true, restrictions: [], fetchedAt: NOW } });
+    const ban = { kind: 'suspension', type: 'TIME_BAN', reason: '', expiresAt: NOW + 3600000, gamesRemaining: null };
+    lcuFake.next = {
+      signedIn: false, gameJustEnded: false,
+      standing: { puuid: 'p1', honorLevel: null, honorCheckpoint: null, rewardsLocked: null, restrictions: [ban], restrictionsKnown: true, fetchedAt: NOW },
+    };
+    const res = await invoke(ch.LEAGUE_CLIENT_STATUS);
+    assert.equal(res.signedIn, false);
+    assert.equal(res.standingAccountId, 'a1');
+    const saved = store.getAccounts()[0].standing;
+    assert.equal(saved.honorLevel, 2);
+    assert.equal(saved.rewardsLocked, true);
+    assert.deepEqual(saved.restrictions, [ban]);
+  });
+
+  await t.test('standing: on the League ban screen the card is matched by Riot ID (client puuid differs from the cached API puuid)', async (t) => {
+    reset(t);
+    seed({ cache: { puuid: 'api-scoped-puuid' } });
+    const ban = { kind: 'suspension', type: 'TIME_BAN', reason: '', expiresAt: NOW + 3600000, gamesRemaining: null };
+    lcuFake.next = {
+      signedIn: false, gameJustEnded: false,
+      standing: { puuid: 'raw-client-puuid', riotId: 'a#1', honorLevel: null, honorCheckpoint: null, rewardsLocked: null, restrictions: [ban], restrictionsKnown: true, fetchedAt: NOW },
+    };
+    const res = await invoke(ch.LEAGUE_CLIENT_STATUS);
+    assert.equal(res.standingAccountId, 'a1');
+    assert.deepEqual(store.getAccounts()[0].standing.restrictions, [ban]);
+  });
+
+  await t.test('standing: an unreadable restriction list keeps the stored warning', async (t) => {
+    reset(t);
+    const ban = { kind: 'suspension', type: 'TIME_BAN', reason: '', expiresAt: NOW + 3600000, gamesRemaining: null };
+    seed({ cache: { puuid: 'p1' }, standing: { honorLevel: 2, restrictions: [ban], fetchedAt: NOW } });
+    lcuFake.next = {
+      signedIn: true, puuid: 'p1', gameName: 'A', tagLine: '1', gameJustEnded: false, lpDelta: null,
+      standing: { puuid: 'p1', honorLevel: 2, honorCheckpoint: null, rewardsLocked: null, restrictions: [], restrictionsKnown: false, fetchedAt: NOW },
+    };
+    await invoke(ch.LEAGUE_CLIENT_STATUS);
+    assert.deepEqual(store.getAccounts()[0].standing.restrictions, [ban]);
   });
 
   await t.test('inventory is intersected with the real champion list, deduped, and only written on change', async (t) => {

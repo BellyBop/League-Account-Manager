@@ -741,6 +741,15 @@ function buildCard(account) {
 
   card.appendChild(head);
 
+  // ---- Suspension / chat restriction warning ----
+  const standingWarning = buildStandingWarning(account);
+  if (standingWarning) {
+    card.appendChild(standingWarning);
+    if (activeRestrictions(account).some((r) => r.kind === 'permaban' || r.kind === 'suspension')) {
+      card.classList.add('card-suspended');
+    }
+  }
+
   // ---- Body: either error, loading, or the data ----
   // A missing/expired key already gets one unmissable banner at the top of
   // the app (#keyWarning) — repeating the same sentence on every single
@@ -836,10 +845,94 @@ async function copyRiotId(account, data, el) {
 // region — which an imported backup could have set to anything — is escaped.
 function subLine(account, data) {
   const region = escapeHtml((regions[account.region] && regions[account.region].label) || account.region || '');
+  const honor = honorChipHtml(account);
   if (data && data.summonerLevel) {
-    return `Level ${escapeHtml(String(data.summonerLevel))} · ${region}`;
+    return `Level ${escapeHtml(String(data.summonerLevel))} · ${region}${honor}`;
   }
-  return region;
+  return `${region}${honor}`;
+}
+
+// ---- Account standing (honor + penalties) ----
+// Only knowable from the local client (see getAccountStanding in
+// lib/leagueClientApi.js), so it reflects the last time this account was
+// signed in on this PC.
+
+function standingKey(s) {
+  if (!s) return null;
+  return [s.honorLevel, s.honorCheckpoint, s.rewardsLocked, s.restrictions || []];
+}
+
+function honorChipHtml(account) {
+  const s = account.standing;
+  const level = s && Number.isFinite(s.honorLevel) ? s.honorLevel : null;
+  if (level == null) return '';
+  const bits = [`Honor level ${level}`];
+  if (Number.isFinite(s.honorCheckpoint) && s.honorCheckpoint >= 0) bits.push(`checkpoint ${s.honorCheckpoint}`);
+  if (s.rewardsLocked) bits.push('rewards locked');
+  if (s.fetchedAt) bits.push(`as of ${new Date(s.fetchedAt).toLocaleString()}`);
+  const cls = `honor-chip honor-${Math.max(0, Math.min(5, Math.round(level)))}${s.rewardsLocked ? ' honor-locked' : ''}`;
+  return ` · <span class="${cls}" title="${escapeHtml(bits.join(' · '))}">🎖 Honor ${escapeHtml(String(level))}${s.rewardsLocked ? ' 🔒' : ''}</span>`;
+}
+
+// Stored restrictions minus any whose end time has already passed — the
+// warning disappears on its own when a ban runs out, even with the client closed.
+function activeRestrictions(account) {
+  const list = account.standing && Array.isArray(account.standing.restrictions) ? account.standing.restrictions : [];
+  const now = Date.now();
+  return list.filter((r) => r && !(Number.isFinite(r.expiresAt) && r.expiresAt <= now));
+}
+
+function formatTimeLeft(ms) {
+  const mins = Math.max(1, Math.round(ms / 60000));
+  const days = Math.floor(mins / 1440);
+  const hours = Math.floor((mins % 1440) / 60);
+  const m = mins % 60;
+  if (days) return hours ? `${days}d ${hours}h` : `${days}d`;
+  if (hours) return m ? `${hours}h ${m}m` : `${hours}h`;
+  return `${m}m`;
+}
+
+function restrictionText(r) {
+  const type = String(r.type || '').toUpperCase();
+  const label = (r.kind === 'chat' && /VOICE/.test(type) ? 'Voice chat muted' : null) || {
+    permaban: 'Permanently banned',
+    suspension: 'Suspended',
+    chat: 'Chat restricted',
+    queue: 'Queue restricted',
+  }[r.kind] || `Restricted (${r.type || 'unknown'})`;
+  if (r.kind === 'permaban') return label;
+  const parts = [];
+  if (Number.isFinite(r.expiresAt)) {
+    const until = new Date(r.expiresAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    parts.push(`until ${until} (${formatTimeLeft(r.expiresAt - Date.now())} left)`);
+  }
+  if (Number.isFinite(r.gamesRemaining) && r.gamesRemaining > 0) {
+    parts.push(`${r.gamesRemaining} game${r.gamesRemaining === 1 ? '' : 's'} left`);
+  }
+  return parts.length ? `${label} ${parts.join(' · ')}` : label;
+}
+
+function buildStandingWarning(account) {
+  const list = activeRestrictions(account);
+  if (!list.length) return null;
+  const order = { permaban: 0, suspension: 1, queue: 2, chat: 3, other: 4 };
+  list.sort((a, b) => (order[a.kind] ?? 9) - (order[b.kind] ?? 9));
+  const severe = list[0].kind === 'permaban' || list[0].kind === 'suspension';
+  const block = document.createElement('div');
+  block.className = `standing-warning ${severe ? 'standing-severe' : 'standing-mild'}`;
+  block.setAttribute('role', 'status');
+  for (const r of list) {
+    const line = document.createElement('div');
+    line.className = 'standing-line';
+    const icon = r.kind === 'chat' ? (/VOICE/i.test(r.type || '') ? '🔇' : '💬') :(r.kind === 'permaban' || r.kind === 'suspension') ? '⛔' : '⚠️';
+    line.textContent = `${icon} ${restrictionText(r)}`;
+    const tip = [r.type, r.reason].filter(Boolean).join(' — ');
+    if (tip) line.title = tip;
+    block.appendChild(line);
+  }
+  const s = account.standing;
+  if (s && s.fetchedAt) block.title = `Last checked ${new Date(s.fetchedAt).toLocaleString()} (when this account was signed in on this PC)`;
+  return block;
 }
 
 function metaLine(account) {
@@ -1672,6 +1765,15 @@ async function runActiveAccountRefresh(forceInventory) {
       // Skip the re-render if someone's mid-edit in a notes box (a full render
       // rebuilds every card and would drop their unsaved text) — the new
       // numbers land on the next render regardless.
+      if (!(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) render();
+    }
+  }
+
+  // Honor + suspension / chat-restriction state — same mirroring as inventory.
+  if (activeAccountStatus.standing && activeAccountStatus.standingAccountId) {
+    const target = accounts.find((a) => a.id === activeAccountStatus.standingAccountId);
+    if (target && JSON.stringify(standingKey(target.standing)) !== JSON.stringify(standingKey(activeAccountStatus.standing))) {
+      target.standing = activeAccountStatus.standing;
       if (!(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) render();
     }
   }
