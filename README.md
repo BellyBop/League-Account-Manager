@@ -6,37 +6,70 @@ read your public match/rank data — everything else stays on your machine.
 
 ![Main dashboard](images/main.png)
 
+<sub>Screenshots use made-up accounts.</sub>
+
 ## Features
 
-- **IGN**, profile icon, level, and **rank** (Solo/Duo, Flex and Ranked 5s, tier/division/LP/WR)
-- **Last 5 games** — green/red border for win/loss, hover for KDA
-- **Daily W/L** and a running **Net LP today** total, with a tab each for Solo/Duo, Flex and Ranked 5s
-- **Active account widget** — shows who's currently signed in to the League Client on
-  this PC, live, with an auto-refresh the moment their game ends
-- **Blue Essence, RP, champions owned, and skins owned** — read from the League Client
-  while an account is signed in on this PC (Riot's public API doesn't expose these),
-  then kept on the card afterwards. Click the Champs/Skins chip for a searchable
-  picture grid of everything that account owns
-- **Notes**, **goals** (target rank, showing live LP-to-go), **favorites**, drag-to-reorder,
-  compact/wide view
-- **Manual + automatic backups**, optionally to a cloud-synced folder too, and
-  one-click "copy login + launch client" sign-in
-- **Honor level and penalties** — each card shows the account's honor level, plus a
-  warning when it's suspended, permanently banned, or chat/voice restricted, with when
-  it ends. Read from the League/Riot Client when that account signs in on this PC (a
-  suspended account only needs to sign in to the Riot Client), then kept on the card;
-  the warning clears itself once the penalty runs out
-- **Collective mastery widget** — top 5 champions by combined mastery across all accounts
-- Search by label, IGN, region, email, login, or notes
-- **Game details** — click any game in Last 5 games for the full scoreboard (both teams, runes, KDA, CS, damage, gold, vision, items, objectives) plus **Gold** and **XP** lead graphs
-- **Live game** — for the account signed in on this PC: champ select picks and, once the game starts, all ten players with their ranks, runes and spells
-- **Find a champion or skin** across every account — see which accounts own it (collections load from the League Client)
-- **Playtime today** per account, any queue
-- **System tray** icon showing the signed-in account and today's results; optionally keep running in the tray when the window is closed
+### Every account at a glance
+- **Rank** for Solo/Duo, Flex and Ranked 5s (tier, division, LP, wins/losses, win rate),
+  plus Riot ID, profile icon, level and region
+- **Last 5 games** with a green/red border for win/loss and the KDA on each
+- **Today** strip with a tab each for Solo/Duo, Flex and 5s: that day's W/L, **net LP**,
+  and **playtime today**
+- **Last ranked game's LP** (e.g. "Last Solo/Duo game: +22 LP · 2h ago") and **goals**
+  (pick a target rank and see the LP still to go)
+- **Blue Essence, RP, champions owned and skins owned**. Click the Champs or Skins chip
+  for a searchable picture grid of everything that account owns
+- **Honor level and penalties:** each card shows the account's honor level, and a warning
+  when it's **suspended, permanently banned, or chat/voice restricted**, with when it ends.
+  The warning clears itself once the penalty runs out
+- **Notes**, **custom tags** (e.g. "flex only", "fresh 30", "duo account"), **favorites**,
+  drag-to-reorder, and a compact or wide layout
+- **Top mastery** across all your accounts, and a **roster** count by rank
+
+BE/RP, collections, honor and penalties aren't in Riot's public API. They're read from the
+League/Riot Client while that account is signed in on this PC, then kept on the card. A
+suspended account only needs to sign in to the Riot Client for its warning to show.
+
+### Game details
+Click any game in **Last 5 games** for the full scoreboard: both teams' champions, levels,
+summoner spells, keystone and secondary rune tree, KDA, CS per minute, damage, gold,
+vision and items, plus towers, dragons and barons.
+
+<img src="images/gameDetails.png" alt="Game details scoreboard" width="700" />
+
+The **Gold** and **XP** tabs graph your team's lead over the game, with dragons, barons,
+heralds, voidgrubs, towers and inhibitors marked. Hover, or use the arrow keys, for the
+exact numbers at any minute, or open the table view.
+
+<img src="images/goldGraph.png" alt="Gold lead graph" width="700" />
+
+### Live game
+For the account signed in on this PC, a panel under **Currently signed in** shows:
+- **In game:** all ten players with their champion, spells, runes, rank and win rate, for
+  the queue you're playing (Solo/Duo, Flex or 5s)
+- **Champ select:** your team's picks, roles and ranks, plus the enemy team's locked-in
+  champions. Players Riot hides in ranked champ select are never looked up or shown
+
+![Live game panel](images/liveGame.png)
+
+### Find a champion or skin
+Search every account's collection at once to see which accounts own a champion or skin.
+
+<img src="images/find.png" alt="Find a champion or skin" width="560" />
+
+### And more
+- **Currently signed in** bar showing who's signed in to the League Client on this PC, with
+  an automatic refresh the moment their game ends and a **Sign out** button
+- **Search** by label, Riot ID, region, email, login or notes. **Filter** by account type,
+  tags (any/all) and a rank range per queue, and **sort** by any queue's rank
+- **One-click sign-in:** copy the login (and optionally a saved, encrypted password) and
+  launch the Riot Client
+- **Backups:** manual, automatic daily, and optionally to a cloud-synced folder
+- **System tray** icon with the signed-in account and today's results. Optionally keep
+  running in the tray when the window is closed
 - **Export to CSV** for Excel/Sheets (never includes passwords)
-- **Accent colour and theme** options in Settings
-- **Custom tags** (e.g. "for sale", "fresh 30", "duo account") shown on each card — click a tag to filter by it
-- Filter by account type, tags (any/all) and a rank range per queue (Solo/Duo, Flex, 5s), and sort by any queue's rank
+- **Accent colour and theme** options, and **Ctrl + / Ctrl −** zoom
 
 ## Install
 
@@ -57,7 +90,11 @@ apply" banner when it's ready (installing on quit either way). Turn off
 ```bash
 npm install
 npm start
+npm test   # runs the test suite
 ```
+
+Close the installed app first, including from the system tray: both use the same data
+folder, and only one copy can run at a time.
 
 ### Building the installer yourself
 
@@ -80,15 +117,15 @@ Produces `dist/LeagueAccountManager-Setup-x.x.x.exe` via `electron-builder`
 > notification) shortly before yours does. For longer-lived access, apply for a
 > "Personal" key on the same portal.
 
-<img src="images/settings.png" alt="Settings modal" width="420" />
+<img src="images/settings.png" alt="Settings" width="360" />
 
 ## Adding accounts
 
-Click **+ Add account** and fill in a label (Main/Smurf), Riot ID (`GameName#TAG`),
-region, and optionally email/login username/notes. The card fills in rank and match
+Click **+ Add account** and fill in the type (Main/Smurf), Riot ID (`GameName#TAG`) and
+region, and optionally tags, email, login username, a password, a goal rank and notes. The card fills in rank and match
 data automatically; use **↻** to refresh.
 
-<img src="images/addAccount.png" alt="Add account modal" width="420" />
+<img src="images/addAccount.png" alt="Add account" width="360" />
 
 ## Good to know
 
@@ -133,13 +170,15 @@ data automatically; use **↻** to refresh.
 
 - `main.js` — Electron entry point: window setup, IPC registration, background timers
 - `ipc/` — one file per IPC domain (settings, accounts, Riot data, mastery, backup,
-  League Client, updates), each exposing a `registerXIpc()`
+  cloud backup, League Client, live game, tray, updates), each exposing a `registerXIpc()`
 - `lib/` — domain logic: storage, rank math, match history, goals, notifications,
-  mastery, backups, auto-update, and the local League Client (LCU) integration
+  mastery, backups, tags, CSV export, tray, auto-update, the live game view, and the
+  local League Client (LCU) / Riot Client integration (collections, honor, penalties)
 - `riot.js` — all outbound Riot API calls and region routing; the API key never leaves
   the main process
 - `preload.js` — the sandboxed bridge between the UI and the main process
 - `src/` — the UI (`index.html`, `styles.css`, `renderer.js`); plain script, no bundler
+- `test/` — `node:test` suite (`npm test`); no network, and never touches your real data
 
 Your data lives in Electron's per-user app data folder (`%APPDATA%/league-acc-manager/`
 on Windows) as `settings.json`, `accounts.json`, `mastery.json`, and `matchCache.json` —

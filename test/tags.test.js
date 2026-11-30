@@ -26,7 +26,7 @@ test.beforeEach(() => {
 
 test('normalizeTags', async (t) => {
   await t.test('trims, collapses whitespace, drops empties and non-strings', () => {
-    assert.deepEqual(normalizeTags(['  for   sale ', '', '   ', 42, null, { a: 1 }, 'duo']), ['for sale', 'duo']);
+    assert.deepEqual(normalizeTags(['  flex   only ', '', '   ', 42, null, { a: 1 }, 'duo']), ['flex only', 'duo']);
   });
 
   await t.test('dedupes case-insensitively, keeping the first spelling', () => {
@@ -46,8 +46,8 @@ test('normalizeTags', async (t) => {
 });
 
 test('accounts:add / accounts:update store normalised tags', () => {
-  const [added] = invoke(ch.ACCOUNTS_ADD, { riotId: 'A#1', tags: [' for sale ', 'For Sale', 'duo'] });
-  assert.deepEqual(added.tags, ['for sale', 'duo']);
+  const [added] = invoke(ch.ACCOUNTS_ADD, { riotId: 'A#1', tags: [' flex only ', 'Flex Only', 'duo'] });
+  assert.deepEqual(added.tags, ['flex only', 'duo']);
 
   invoke(ch.ACCOUNTS_UPDATE, { id: added.id, changes: { tags: ['fresh 30', 7, ''] } });
   assert.deepEqual(store.getAccounts()[0].tags, ['fresh 30']);

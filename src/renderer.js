@@ -871,7 +871,9 @@ function honorChipHtml(account) {
   if (s.rewardsLocked) bits.push('rewards locked');
   if (s.fetchedAt) bits.push(`as of ${new Date(s.fetchedAt).toLocaleString()}`);
   const cls = `honor-chip honor-${Math.max(0, Math.min(5, Math.round(level)))}${s.rewardsLocked ? ' honor-locked' : ''}`;
-  return ` · <span class="${cls}" title="${escapeHtml(bits.join(' · '))}">🎖 Honor ${escapeHtml(String(level))}${s.rewardsLocked ? ' 🔒' : ''}</span>`;
+  // The " · " sits inside the no-wrap span, so if the line wraps the separator
+  // moves down with the chip instead of dangling at the end of the line above.
+  return `<span class="${cls}" title="${escapeHtml(bits.join(' · '))}"> · 🎖 Honor ${escapeHtml(String(level))}${s.rewardsLocked ? ' 🔒' : ''}</span>`;
 }
 
 // Stored restrictions minus any whose end time has already passed — the

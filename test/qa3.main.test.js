@@ -190,7 +190,7 @@ test('restore drops derived state; ACCOUNTS_GET recomputes Net LP from the resto
     goalProgress: { lpToGo: '<img src=x>', reached: 'yes' },
     netLpToday: { solo: { total: '<b>', gamesCounted: 1 } },
     lpLog: [{ queue: 'flex', lpChange: 21, capturedAt: NOW - HOUR }, { queue: 'solo', lpChange: -9, capturedAt: NOW - 2 * HOUR }],
-    tags: ['for sale', 'FOR SALE', '<b>x</b>'],
+    tags: ['flex only', 'FLEX ONLY', '<b>x</b>'],
     inventory: { blueEssence: '<b>' },
     cache: { solo: { tier: '<img>' } },
   }] }));
@@ -205,7 +205,7 @@ test('restore drops derived state; ACCOUNTS_GET recomputes Net LP from the resto
   assert.equal('inventory' in saved, false);
   assert.equal('netLpToday' in saved, false, 'the file\'s netLpToday is not trusted');
   assert.deepEqual(saved.goal.tier, 'GOLD');
-  assert.deepEqual(saved.tags, ['for sale', '<b>x</b>']);
+  assert.deepEqual(saved.tags, ['flex only', '<b>x</b>']);
 
   const [shown] = invoke(ch.ACCOUNTS_GET);
   assert.equal(shown.netLpToday.flex.total, 21);

@@ -339,13 +339,13 @@ test('tag editor (setupTagEditor / commitTagInput / renderModalTags)', async (t)
   t.beforeEach(() => { R.setModalTags([]); input.value = ''; });
 
   await t.test('Enter with text adds the tag and is consumed (never reaches a submit/close)', () => {
-    input.value = '  for   sale ';
+    input.value = '  flex   only ';
     const evt = key('Enter');
     assert.equal(evt.defaultPrevented, true);
-    assert.deepEqual(tags(), ['for sale']);
+    assert.deepEqual(tags(), ['flex only']);
     assert.equal(input.value, '');
     assert.equal(chips().length, 1);
-    assert.equal(chips()[0].children[0].textContent, 'for sale');
+    assert.equal(chips()[0].children[0].textContent, 'flex only');
   });
 
   await t.test('comma adds; comma with nothing typed is swallowed; Enter with nothing typed is left alone', () => {

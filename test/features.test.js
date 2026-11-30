@@ -55,7 +55,7 @@ function parseCsv(text) {
 test('CSV: one row per account, ranks formatted, BOM + CRLF, never a password', () => {
   const csv = buildAccountsCsv([
     {
-      label: 'Main', riotId: 'Belly#999', region: 'oce', tags: ['duo', 'for sale'], notes: 'line1\nline2, "quoted"',
+      label: 'Main', riotId: 'Belly#999', region: 'oce', tags: ['duo', 'flex only'], notes: 'line1\nline2, "quoted"',
       email: 'a@b.c', loginUsername: 'login', favorite: true, encryptedPassword: 'SECRET-BLOB', goal: { tier: 'MASTER', rank: null },
       cache: {
         ign: 'Belly#999', summonerLevel: 592, fetchedAt: Date.UTC(2026, 0, 1),
@@ -77,7 +77,7 @@ test('CSV: one row per account, ranks formatted, BOM + CRLF, never a password', 
   const main = Object.fromEntries(header.map((h, i) => [h, rows[1][i]]));
   assert.equal(main['Riot ID'], 'Belly#999');
   assert.equal(main.Region, 'Oceania (OCE)');
-  assert.equal(main.Tags, 'duo; for sale');
+  assert.equal(main.Tags, 'duo; flex only');
   assert.equal(main['Solo/Duo'], 'Emerald II 26 LP');
   assert.equal(main['Solo/Duo W/L'], '191W 183L (51%)');
   assert.equal(main.Flex, 'Unranked');

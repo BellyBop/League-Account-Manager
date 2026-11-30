@@ -253,7 +253,7 @@ test('custom tags', async (t) => {
   await t.test('normalizeTagList matches lib/tags.js normalizeTags', () => {
     const { normalizeTags } = require('../lib/tags');
     const inputs = [
-      ['  for   sale ', 'For Sale', '', 7, 'duo'],
+      ['  flex   only ', 'Flex Only', '', 7, 'duo'],
       Array.from({ length: 20 }, (_, i) => 'tag' + i),
       ['x'.repeat(40), 'Y'],
       'not an array',
@@ -267,22 +267,22 @@ test('custom tags', async (t) => {
   });
 
   await t.test('"any" mode: at least one selected tag, case-insensitively', () => {
-    R.run("filterTags = ['Duo', 'for sale']; filterTagMode = 'any'");
+    R.run("filterTags = ['Duo', 'flex only']; filterTagMode = 'any'");
     assert.equal(R.matchesTagFilter(tagged('duo')), true);
-    assert.equal(R.matchesTagFilter(tagged('FOR SALE', 'main')), true);
+    assert.equal(R.matchesTagFilter(tagged('FLEX ONLY', 'main')), true);
     assert.equal(R.matchesTagFilter(tagged('main')), false);
     assert.equal(R.matchesTagFilter(tagged()), false);
   });
 
   await t.test('"all" mode: every selected tag', () => {
-    R.run("filterTags = ['duo', 'for sale']; filterTagMode = 'all'");
-    assert.equal(R.matchesTagFilter(tagged('duo', 'for sale', 'x')), true);
+    R.run("filterTags = ['duo', 'flex only']; filterTagMode = 'all'");
+    assert.equal(R.matchesTagFilter(tagged('duo', 'flex only', 'x')), true);
     assert.equal(R.matchesTagFilter(tagged('duo')), false);
   });
 
   await t.test('tags are searchable and counted as one active filter', () => {
-    R.run("searchText = 'sale'");
-    assert.equal(R.matchesFilters(tagged('for sale')), true);
+    R.run("searchText = 'only'");
+    assert.equal(R.matchesFilters(tagged('flex only')), true);
     assert.equal(R.matchesFilters(tagged('duo')), false);
     R.run("searchText = ''; filterTags = ['a', 'b']; filterType = ''");
     assert.equal(R.activeFilterCount(), 1);
