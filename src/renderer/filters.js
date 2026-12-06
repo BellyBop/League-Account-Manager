@@ -269,4 +269,4 @@ export function clearSearchAndFilters() {
   saveFilters();
   render();
 }
-
+
