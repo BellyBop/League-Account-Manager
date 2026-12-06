@@ -177,8 +177,17 @@ data automatically; use **↻** to refresh.
   - `lib/riotApi.js` — all outbound Riot API calls and region routing; the API key
     never leaves the main process
 - `preload.js` — the sandboxed bridge between the UI and the main process
-- `src/` — the UI (`index.html`, `styles.css`, `renderer.js`); plain script, no bundler
+- `src/` — the UI (`index.html`, `styles.css`), as native ES modules with no bundler
+  - `src/renderer.js` — the entry module (`<script type="module">`): init, event
+    wiring, the account modal and the Signed-in Account widget
+  - `src/renderer/*.js` — one module per feature (`cards`, `today`, `filters`, `find`,
+    `settings`, `gameDetails`, `liveGame`), plus `shared.js` for shared state and
+    leaf helpers
 - `test/` — `node:test` suite (`npm test`); no network, and never touches your real data
+  - `test/*.test.js` — main-process tests (IPC handlers against a temp data folder, `lib/`)
+  - `test/renderer/` — UI tests, which load the renderer modules into a `vm` with a fake DOM
+  - `test/helpers/` — shared test helpers: the Electron stub, the fake DOM and the
+    renderer loader
 
 Your data lives in Electron's per-user app data folder (`%APPDATA%/league-acc-manager/`
 on Windows) as `settings.json`, `accounts.json`, `mastery.json`, and `matchCache.json` —
