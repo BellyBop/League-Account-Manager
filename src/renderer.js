@@ -1,28 +1,20 @@
-'use strict';
-
 // ---------------------------------------------------------------------------
-// Renderer: builds the account cards and wires up the modals.
+// Renderer entry: builds the account cards and wires up the modals.
 // All privileged work (file IO, Riot API) goes through window.api (preload).
-//
-// Deliberately kept as one plain script rather than split into ES modules:
-// this is loaded via win.loadFile() (a file:// origin), where Chromium's
-// module loader hits CORS restrictions that a bundler or custom protocol
-// would be needed to work around — not worth the added build complexity for
-// this app's size.
+// Loaded as <script type="module">; feature modules live in ./renderer/ and
+// shared state/helpers in ./renderer/shared.js.
 // ---------------------------------------------------------------------------
 
-const el = (id) => document.getElementById(id);
+import {
+  el, accounts, settings, regions, setAccounts, setSettings, setRegions,
+  button, escapeHtml, titleCase, friendlyError,
+} from './renderer/shared.js';
+
 const cardsEl = el('cards');
 const emptyStateEl = el('emptyState');
 const noMatchesEl = el('noMatches');
 const keyWarningEl = el('keyWarning');
 
-let accounts = [];
-// The API key itself never reaches the renderer — only apiKeySet /
-// apiKeyFormatOk / apiKeyHint (see sanitizeSettingsForRenderer in
-// ipc/settingsIpc.js).
-let settings = { apiKeySet: false, apiKeyFormatOk: false, apiKeyHint: '', defaultRegion: 'oce', launchOnStartup: false };
-let regions = {};
 let editingId = null; // null => adding a new account
 let mastery = null;
 let searchText = '';
@@ -52,16 +44,16 @@ const ACTIVE_ACCOUNT_POLL_MS = 15000;
 // Init
 // ---------------------------------------------------------------------------
 async function init() {
-  regions = await window.api.getRegions();
-  settings = await window.api.getSettings();
+  setRegions(await window.api.getRegions());
+  setSettings(await window.api.getSettings());
   // If the account list can't be read at all (e.g. the file is locked by
   // another program and couldn't be set aside — see getAccounts in
   // lib/store.js), say so and keep the rest of the app working, rather than
   // leaving a blank window that ignores every click.
   try {
-    accounts = await window.api.getAccounts();
+    setAccounts(await window.api.getAccounts());
   } catch (e) {
-    accounts = [];
+    setAccounts([]);
     el('loadError').classList.remove('hidden');
   }
   mastery = await window.api.getMastery();
@@ -137,7 +129,7 @@ function applyDensity() {
 }
 
 async function toggleDensity() {
-  settings = await window.api.saveSettings({ compactView: !settings.compactView });
+  setSettings(await window.api.saveSettings({ compactView: !settings.compactView }));
   applyDensity();
 }
 
@@ -160,7 +152,7 @@ function applyZoomLevel(level) {
 
   clearTimeout(zoomSaveTimer);
   zoomSaveTimer = setTimeout(async () => {
-    settings = await window.api.saveSettings({ zoomLevel: clamped });
+    setSettings(await window.api.saveSettings({ zoomLevel: clamped }));
   }, ZOOM_SAVE_DEBOUNCE_MS);
 
   return clamped;
@@ -1794,7 +1786,7 @@ async function runActiveAccountRefresh(forceInventory) {
   if (activeAccountStatus.lpDelta) {
     flashActiveAccountNote(formatLpDeltaFlash(activeAccountStatus.lpDelta));
     if (activeAccountStatus.matchedAccountId) {
-      accounts = await window.api.getAccounts();
+      setAccounts(await window.api.getAccounts());
       render();
     }
   }
@@ -2273,7 +2265,7 @@ async function importBackup() {
     return;
   }
 
-  accounts = await window.api.getAccounts();
+  setAccounts(await window.api.getAccounts());
   closeSettings();
   render();
   refreshAll();
@@ -2298,7 +2290,7 @@ async function handleUndoLastRestore() {
     alert(result.error === 'NO_SNAPSHOT' ? "There's no restore to undo yet." : `Undo failed: ${result.error}`);
     return;
   }
-  accounts = await window.api.getAccounts();
+  setAccounts(await window.api.getAccounts());
   render();
   refreshAll();
   alert('Restored to how things were right before your last restore.');
@@ -2456,7 +2448,7 @@ async function setBackupPassphrase() {
 
   const result = await window.api.setBackupPassphrase(value);
   if (result.ok) {
-    settings = { ...settings, backupPassphraseSet: true };
+    setSettings({ ...settings, backupPassphraseSet: true });
     updateBackupPassphraseUI();
   } else {
     alert(`Couldn't set passphrase: ${result.error}`);
@@ -2466,7 +2458,7 @@ async function setBackupPassphrase() {
 async function clearBackupPassphrase() {
   if (!(await confirmModal('Remove the saved backup passphrase? Local and cloud backups will both stop including passwords until you set a new one.'))) return;
   await window.api.clearBackupPassphrase();
-  settings = { ...settings, backupPassphraseSet: false, localBackupIncludePasswords: false, cloudBackupIncludePasswords: false };
+  setSettings({ ...settings, backupPassphraseSet: false, localBackupIncludePasswords: false, cloudBackupIncludePasswords: false });
   el('fieldLocalIncludePasswords').checked = false;
   el('fieldCloudIncludePasswords').checked = false;
   updateBackupPassphraseUI();
@@ -2484,7 +2476,7 @@ function updateCloudBackupUI() {
 async function chooseCloudFolder() {
   const result = await window.api.chooseCloudBackupFolder();
   if (result.ok) {
-    settings = { ...settings, cloudBackupFolder: result.folder };
+    setSettings({ ...settings, cloudBackupFolder: result.folder });
     updateCloudBackupUI();
   } else if (result.error !== 'CANCELED') {
     alert(`Couldn't set that folder: ${result.error}`);
@@ -2503,7 +2495,7 @@ function updateLocalFolderUI() {
 async function chooseLocalFolder() {
   const result = await window.api.chooseAutoBackupFolder();
   if (result.ok) {
-    settings = { ...settings, localBackupFolder: result.folder };
+    setSettings({ ...settings, localBackupFolder: result.folder });
     updateLocalFolderUI();
   } else if (result.error !== 'CANCELED') {
     alert(`Couldn't set that folder: ${result.error}`);
@@ -2517,7 +2509,7 @@ async function cloudBackupNow() {
     alert(messages[result.error] || `Backup failed: ${result.error}`);
     return;
   }
-  settings = { ...settings, lastCloudBackupAt: Date.now() };
+  setSettings({ ...settings, lastCloudBackupAt: Date.now() });
   updateCloudBackupUI();
   if (result.passphraseUnavailable) {
     alert('Backed up, but passwords NOT included — this device has no backup passphrase cached. Set one in Settings to include passwords again.');
@@ -2552,7 +2544,7 @@ async function cloudRestore() {
     return;
   }
 
-  accounts = await window.api.getAccounts();
+  setAccounts(await window.api.getAccounts());
   closeSettings();
   render();
   refreshAll();
@@ -2577,7 +2569,7 @@ async function deleteAccount(id) {
   // Only one undo slot — a prior pending delete just becomes permanent.
   if (pendingUndo) clearTimeout(pendingUndo.timeoutId);
 
-  accounts = await window.api.deleteAccount(id);
+  setAccounts(await window.api.deleteAccount(id));
   render();
 
   const timeoutId = setTimeout(() => {
@@ -2598,7 +2590,7 @@ async function undoDelete() {
   pendingUndo = null;
   el('undoToast').classList.add('hidden');
 
-  accounts = await window.api.restoreAccount(account, index);
+  setAccounts(await window.api.restoreAccount(account, index));
   render();
 }
 
@@ -2838,10 +2830,10 @@ function syncAppearancePickers() {
 // Appearance saves the moment it's picked (like Compact view), not on the
 // Settings Save button, so it previews live.
 async function setAppearance(changes) {
-  settings = { ...settings, ...changes };
+  setSettings({ ...settings, ...changes });
   applyAppearance();
   syncAppearancePickers();
-  settings = await window.api.saveSettings(changes);
+  setSettings(await window.api.saveSettings(changes));
 }
 
 function setupAppearance() {
@@ -3634,7 +3626,7 @@ async function saveAccountModal() {
   if (editingId) {
     await window.api.updateAccount(editingId, { label, riotId, region, email, loginUsername, notes, tags });
   } else {
-    accounts = await window.api.addAccount({ label, riotId, region, email, loginUsername, notes, tags });
+    setAccounts(await window.api.addAccount({ label, riotId, region, email, loginUsername, notes, tags }));
     targetId = accounts[accounts.length - 1].id;
   }
 
@@ -3653,7 +3645,7 @@ async function saveAccountModal() {
   } else {
     await window.api.clearAccountGoal(targetId);
   }
-  accounts = await window.api.getAccounts();
+  setAccounts(await window.api.getAccounts());
 
   closeAccountModal();
   render();
@@ -3702,7 +3694,7 @@ async function toggleCloudBackupEnabled(checked) {
     el('fieldCloudBackupEnabled').checked = false;
     return;
   }
-  settings = await window.api.saveSettings({ cloudBackupEnabled: checked });
+  setSettings(await window.api.saveSettings({ cloudBackupEnabled: checked }));
   updateCloudBackupUI();
 }
 
@@ -3717,7 +3709,7 @@ async function toggleLocalIncludePasswords(checked) {
       return;
     }
   }
-  settings = await window.api.saveSettings({ localBackupIncludePasswords: checked });
+  setSettings(await window.api.saveSettings({ localBackupIncludePasswords: checked }));
   updateBackupStatusHints();
 }
 
@@ -3729,7 +3721,7 @@ async function toggleCloudIncludePasswords(checked) {
       return; // passphrase setup was cancelled/failed — leave the setting off
     }
   }
-  settings = await window.api.saveSettings({ cloudBackupIncludePasswords: checked });
+  setSettings(await window.api.saveSettings({ cloudBackupIncludePasswords: checked }));
   updateCloudBackupUI();
   updateBackupStatusHints();
 }
@@ -3745,7 +3737,7 @@ async function saveSettings() {
   const changes = { defaultRegion, launchOnStartup, autoUpdateCheck, closeToTray };
   if (keyChanged) changes.apiKey = apiKey;
 
-  settings = await window.api.saveSettings(changes);
+  setSettings(await window.api.saveSettings(changes));
   closeSettings();
 
   if (keyChanged && apiKey) {
@@ -3772,54 +3764,6 @@ async function saveSettings() {
 
   render();
   refreshAll();
-}
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-function button(text, className, onClick) {
-  const b = document.createElement('button');
-  b.className = className;
-  b.textContent = text;
-  b.addEventListener('click', onClick);
-  return b;
-}
-
-function escapeHtml(s) {
-  return String(s)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
-function titleCase(s) {
-  return s ? s.charAt(0) + s.slice(1).toLowerCase() : s;
-}
-
-function friendlyError(code) {
-  switch (code) {
-    case 'EXPIRED_KEY':
-    case 'NO_KEY':
-      return 'API key missing or expired — open Settings and paste a fresh key.';
-    case 'NOT_FOUND':
-      return 'Account not found. Check the Riot ID and region.';
-    case 'BAD_RIOT_ID':
-      return 'Riot ID must look like GameName#TAG.';
-    case 'RATE_LIMITED':
-      return 'Rate limited by Riot. Wait a moment and refresh again.';
-    case 'TIMEOUT':
-      return 'Riot took too long to respond. Refresh again in a moment.';
-    default:
-      // A malformed cached puuid causes this (Riot 400s "Exception decrypting
-      // <puuid>" on every by-puuid call) — the app already re-resolves and
-      // retries once automatically (see fetchAccountData in lib/riotApi.js), so this
-      // only ever reaches the UI if that retry also failed.
-      if (code && /exception decrypting/i.test(code)) {
-        return 'Riot API hiccup resolving this account — wait a moment and refresh again.';
-      }
-      return code || 'Something went wrong.';
-  }
 }
 
 // ---------------------------------------------------------------------------
