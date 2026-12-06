@@ -1,9 +1,9 @@
 // Find a champion / skin across accounts: the Find modal, built from each
 // account's League Client inventory.
 
-import { el, accounts } from './shared.js';
+import { el, accounts, champSquareUrl, skinArtUrl } from './shared.js';
 import {
-  championById, loadChampionCatalog, champSquareUrl, skinArtUrl, championName, jumpToCard,
+  championById, loadChampionCatalog, championName, jumpToCard,
 } from '../renderer.js';
 import { clearSearchAndFilters } from './filters.js';
 

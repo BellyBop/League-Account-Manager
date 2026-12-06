@@ -4,9 +4,11 @@
 // activeAccountStatus and shows, refreshes or hides the panel itself.
 // ---------------------------------------------------------------------------
 
-import { el, titleCase, friendlyError } from './shared.js';
-import { node, icon, formatClock, POSITION_NAMES } from './gameDetails.js';
-import { activeAccountStatus, APEX_TIERS, queueName } from '../renderer.js';
+import {
+  el, titleCase, friendlyError, node, icon, formatClock, APEX_TIERS, queueName,
+} from './shared.js';
+import { POSITION_NAMES } from './gameDetails.js';
+import { activeAccountStatus } from '../renderer.js';
 
 // Under the Signed-in Account widget, only for the Account signed in on this
 // PC: champ select (your team + enemy picks) or the game in progress (all

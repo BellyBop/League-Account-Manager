@@ -82,3 +82,157 @@ export function finiteOrNull(v) {
 // The Account Type a new Account gets when none is typed (the main process
 // uses the same default: DEFAULT_ACCOUNT_TYPE in lib/constants.js).
 export const DEFAULT_ACCOUNT_TYPE = 'Smurf';
+
+// ---------------------------------------------------------------------------
+// Leaf helpers used by several feature modules (names, labels, tags, small
+// DOM builders). They depend only on the state above.
+// ---------------------------------------------------------------------------
+// Riot queue IDs -> human-readable names. This list isn't fetched by queue at
+// all (it's just the 5 most recent matches, any queue), so games here can
+// easily include ARAM/Normals that don't count toward any "Today" tab.
+const QUEUE_NAMES = {
+  420: 'Ranked Solo/Duo',
+  440: 'Ranked Flex',
+  400: 'Normal Draft',
+  430: 'Normal Blind',
+  450: 'ARAM',
+  700: 'Clash',
+  900: 'URF',
+  1700: 'Arena',
+};
+
+// Ranked 5s has no published queue ID — the main process learns it from a
+// captured 5s game and saves it in settings (see lib/todayMatches.js).
+export function queueName(queueId) {
+  if (settings && Array.isArray(settings.fivesQueueIds) && settings.fivesQueueIds.includes(queueId)) return 'Ranked 5s';
+  return QUEUE_NAMES[queueId] || 'Other queue';
+}
+
+export function timeAgo(ts) {
+  if (!ts) return 'never';
+  const diff = Date.now() - ts;
+  const days = Math.floor(diff / (24 * 60 * 60 * 1000));
+  if (days >= 1) return `${days}d ago`;
+  const hours = Math.floor(diff / (60 * 60 * 1000));
+  if (hours >= 1) return `${hours}h ago`;
+  const mins = Math.floor(diff / (60 * 1000));
+  return `${Math.max(mins, 0)}m ago`;
+}
+
+export const APEX_TIERS = ['MASTER', 'GRANDMASTER', 'CHALLENGER'];
+
+// "Gold II", "Master" — from an LCU ranked snapshot ({ tier, division }).
+export function rankLabel(r) {
+  const tier = typeof r.tier === 'string' ? titleCase(r.tier) : 'Unknown';
+  return APEX_TIERS.includes(r.tier) || typeof r.division !== 'string' ? tier : `${tier} ${r.division}`;
+}
+
+// Which ranked queue an LP change came from, for labelling it. Entries
+// logged before Flex/5s were tracked have no `queue` — back then only
+// Solo/Duo was ever captured, so that's what they are.
+const LP_QUEUE_NAMES = { solo: 'Solo/Duo', flex: 'Flex', fives: '5s' };
+export function lpDeltaQueueName(delta) {
+  return LP_QUEUE_NAMES[(delta && delta.queue) || 'solo'] || 'Ranked';
+}
+
+// Mirrors lib/tags.js normalizeTags (the main process re-checks on save):
+// trimmed, whitespace collapsed, max 24 chars, no case-insensitive dupes,
+// at most 12.
+const MAX_TAG_LENGTH = 24;
+export const MAX_TAGS = 12;
+
+export function normalizeTagList(input) {
+  if (!Array.isArray(input)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const raw of input) {
+    if (typeof raw !== 'string') continue;
+    const tag = raw.replace(/\s+/g, ' ').trim().slice(0, MAX_TAG_LENGTH).trim();
+    if (!tag || seen.has(tag.toLowerCase())) continue;
+    seen.add(tag.toLowerCase());
+    out.push(tag);
+    if (out.length >= MAX_TAGS) break;
+  }
+  return out;
+}
+
+export function accountTags(account) {
+  return Array.isArray(account.tags) ? account.tags.filter((t) => typeof t === 'string') : [];
+}
+
+// A stable hue per tag (case-insensitive), so the same tag always looks the
+// same on every card and in the filter panel.
+function tagHue(tag) {
+  let h = 0;
+  for (const ch of tag.toLowerCase()) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return h % 360;
+}
+
+// A tag pill. With onClick it's a toggle button (aria-pressed); without, a
+// plain label. textContent only — tags are user text.
+export function tagChip(tag, { pressed, onClick } = {}) {
+  const chip = document.createElement(onClick ? 'button' : 'span');
+  chip.className = 'tag-chip';
+  chip.style.setProperty('--tag-hue', String(tagHue(tag)));
+  const text = document.createElement('span');
+  text.className = 'tag-chip-text';
+  text.textContent = tag;
+  chip.appendChild(text);
+  if (onClick) {
+    chip.type = 'button';
+    chip.setAttribute('aria-pressed', String(Boolean(pressed)));
+    chip.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onClick();
+    });
+  }
+  return chip;
+}
+
+// Lets a non-button element that already has a click handler be used from
+// the keyboard too (focusable, Enter/Space activate), and names it.
+export function makeKeyboardClickable(node, label) {
+  node.setAttribute('role', 'button');
+  node.tabIndex = 0;
+  if (label) node.setAttribute('aria-label', label);
+  node.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      node.click();
+    }
+  });
+}
+
+// Images come from Community Dragon, which is keyed by numeric champion ID —
+// no dependency on the Data Dragon catalog loading or its per-champion "key"
+// string, so pictures still work even when champion *names* don't.
+export function champSquareUrl(championId) {
+  return `https://cdn.communitydragon.org/latest/champion/${championId}/square`;
+}
+
+export function skinArtUrl(championId, skinNum) {
+  return `https://cdn.communitydragon.org/latest/champion/${championId}/tile/skin/${skinNum}`;
+}
+
+export function formatClock(seconds) {
+  const s = Math.max(0, Math.round(Number(seconds) || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+export function node(tag, className, text) {
+  const n = document.createElement(tag);
+  if (className) n.className = className;
+  if (text != null) n.textContent = text;
+  return n;
+}
+
+export function icon(src, className, alt = '') {
+  if (!src) return node('span', `empty${className ? ' ' + className : ''}`);
+  const img = document.createElement('img');
+  if (className) img.className = className;
+  img.alt = alt;
+  img.loading = 'lazy';
+  img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
+  img.src = src;
+  return img;
+}

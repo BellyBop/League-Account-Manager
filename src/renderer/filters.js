@@ -2,8 +2,10 @@
 // tags) and its localStorage persistence. render() asks matchesFilters /
 // activeFilterCount / buildFilterTagRow; the rest stays in here.
 
-import { el, accounts, regions, titleCase } from './shared.js';
-import { render, normalizeTagList, accountTags, tagChip } from '../renderer.js';
+import {
+  el, accounts, regions, titleCase, normalizeTagList, accountTags, tagChip,
+} from './shared.js';
+import { render } from '../renderer.js';
 
 let searchText = '';
 let filterType = '';

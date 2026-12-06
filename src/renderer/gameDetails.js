@@ -2,12 +2,12 @@
 // Game details popup: the scoreboard and Gold / XP lead graphs for one past
 // game, opened from a card's recent-games strip.
 // Interface: openGameModal(account, game), setGameView(view) for the tabs,
-// closeGameModal(). Also exports the small DOM/format helpers the live game
-// panel reuses (node, icon, formatClock, POSITION_NAMES).
+// closeGameModal(). Also exports POSITION_NAMES for the live game panel.
 // ---------------------------------------------------------------------------
 
-import { el, friendlyError } from './shared.js';
-import { queueName, timeAgo } from '../renderer.js';
+import {
+  el, friendlyError, queueName, timeAgo, node, icon, formatClock,
+} from './shared.js';
 
 // Opens immediately with a loading line, then fills in from riot:matchDetails
 // (one match-v5 call, cached for the session in the main process). Every
@@ -17,35 +17,12 @@ let gameModalRequest = 0;
 // has been opened) its timeline, and which tab is showing.
 let gameView = null; // { account, game, match, timeline, timelineError, view }
 
-export function formatClock(seconds) {
-  const s = Math.max(0, Math.round(Number(seconds) || 0));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
-
 function formatThousands(n) {
   const v = Number(n) || 0;
   return v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(v);
 }
 
 export const POSITION_NAMES = { TOP: 'Top', JUNGLE: 'Jungle', MIDDLE: 'Mid', BOTTOM: 'Bot', UTILITY: 'Support' };
-
-export function node(tag, className, text) {
-  const n = document.createElement(tag);
-  if (className) n.className = className;
-  if (text != null) n.textContent = text;
-  return n;
-}
-
-export function icon(src, className, alt = '') {
-  if (!src) return node('span', `empty${className ? ' ' + className : ''}`);
-  const img = document.createElement('img');
-  if (className) img.className = className;
-  img.alt = alt;
-  img.loading = 'lazy';
-  img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
-  img.src = src;
-  return img;
-}
 
 export async function openGameModal(account, game) {
   const request = ++gameModalRequest;
