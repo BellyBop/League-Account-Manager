@@ -84,9 +84,15 @@ function wireCardDragAndDrop(card, accountId) {
   });
 }
 
+// The star flips at once; if the main process refuses the edit it flips
+// back, so the card always matches what was stored.
 async function toggleFavorite(account) {
   account.favorite = !account.favorite;
-  await window.api.updateAccount(account.id, { favorite: account.favorite });
+  const result = await window.api.updateAccount(account.id, { favorite: account.favorite });
+  if (!result || !result.ok) {
+    account.favorite = !account.favorite;
+    alert(friendlyError(result && result.error));
+  }
   render();
 }
 
@@ -671,9 +677,19 @@ function buildNotes(account) {
   saved.className = 'notes-saved';
   saved.textContent = '✓ Saved';
   const saveBtn = button('Save notes', 'btn btn-ghost btn-small', async () => {
-    account.notes = textarea.value;
-    textarea.dataset.base = textarea.value; // now the saved version — see captureNoteDrafts
-    await window.api.updateAccount(account.id, { notes: textarea.value });
+    const previous = { notes: account.notes, base: textarea.dataset.base };
+    const notes = textarea.value;
+    account.notes = notes;
+    textarea.dataset.base = notes; // now the saved version — see captureNoteDrafts
+    const result = await window.api.updateAccount(account.id, { notes });
+    if (!result || !result.ok) {
+      // Not stored: put the saved version back so the typed text stays a
+      // draft (see captureNoteDrafts), and say why instead of "✓ Saved".
+      account.notes = previous.notes;
+      textarea.dataset.base = previous.base;
+      alert(friendlyError(result && result.error));
+      return;
+    }
     saved.classList.add('show');
     setTimeout(() => saved.classList.remove('show'), 1500);
   });

@@ -105,7 +105,7 @@ describe('Account Type (main process)', () => {
   });
 
   test('add defaults Account Type to Smurf; add and update set accountType, never label', () => {
-    const [plain] = invoke(ch.ACCOUNTS_ADD, { riotId: 'P#1', region: 'oce' });
+    const [plain] = invoke(ch.ACCOUNTS_ADD, { riotId: 'P#1', region: 'oce' }).accounts;
     assert.equal(plain.accountType, 'Smurf');
 
     invoke(ch.ACCOUNTS_ADD, { accountType: 'Main', riotId: 'M#1', region: 'oce' });

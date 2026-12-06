@@ -9,13 +9,14 @@ const { isKnownTier, isKnownDivision } = require('../lib/rank');
 const { setAccountGoal, clearAccountGoal, computeGoalProgress } = require('../lib/goals');
 const { computeNetLpToday } = require('../lib/lpLog');
 const { encryptPassword, decryptPassword, sanitizeAccount } = require('../lib/accountSecrets');
-const { identityKey, identityRefusal } = require('../lib/accountIdentity');
+const { identityKey, identityRefusal, duplicateRefusal } = require('../lib/accountIdentity');
 
 const CLIPBOARD_CLEAR_DELAY_MS = 30 * 1000;
 const UNDO_DELETE_WINDOW_MS = 60 * 1000;
 
 // The renderer is treated as untrusted input: only these fields can be set
-// through accounts:add / accounts:update, and only as the right type.
+// through accounts:add / accounts:update, and only as the right type. Both
+// answer { ok: true, accounts } or, when refused, { ok: false, error }.
 // Everything else on an account (cache, encryptedPassword, lpLog, id, ...)
 // is owned by the main process and changed only through its own handler.
 const EDITABLE_STRING_FIELDS = ['accountType', 'riotId', 'email', 'loginUsername', 'notes'];
@@ -85,7 +86,7 @@ function registerAccountsIpc() {
     if (refusal) return { ok: false, error: refusal };
     accounts.push(added);
     saveAccounts(accounts);
-    return accounts.map(sanitizeAccount);
+    return { ok: true, accounts: accounts.map(sanitizeAccount) };
   });
 
   ipcMain.handle(channels.ACCOUNTS_UPDATE, (_e, { id, changes } = {}) => {
@@ -95,14 +96,18 @@ function registerAccountsIpc() {
     if (idx !== -1 && Object.keys(clean).length) {
       const merged = { ...accounts[idx], ...clean };
       // An edit that keeps the Identity Key is never refused as a duplicate,
-      // so Accounts already stored as duplicates stay editable.
+      // so Accounts already stored as duplicates stay editable. The empty
+      // Riot ID rule applies only when the edit sets the Riot ID, so an
+      // Account already stored without one can still have other fields edited.
       const others = identityKey(merged) === identityKey(accounts[idx]) ? [] : accounts;
-      const refusal = identityRefusal(others, merged, id);
+      const refusal = 'riotId' in clean
+        ? identityRefusal(others, merged, id)
+        : duplicateRefusal(others, merged, id);
       if (refusal) return { ok: false, error: refusal };
       accounts[idx] = merged;
       saveAccounts(accounts);
     }
-    return accounts.map(sanitizeAccount);
+    return { ok: true, accounts: accounts.map(sanitizeAccount) };
   });
 
   ipcMain.handle(channels.ACCOUNTS_DELETE, (_e, id) => {

@@ -50,12 +50,14 @@ describe('accounts IPC', () => {
   }
   test.beforeEach(reset);
 
-  const addAccount = (fields = {}) => invoke(ch.ACCOUNTS_ADD, { accountType: 'Main', riotId: 'A#1', region: 'oce', ...fields });
+  const addAccount = (fields = {}) => invoke(ch.ACCOUNTS_ADD, { accountType: 'Main', riotId: 'A#1', region: 'oce', ...fields }).accounts;
 
   test('accounts', async (t) => {
     await t.test('add fills defaults (region from settings) and returns sanitized accounts', () => {
       store.saveSettings({ ...store.getSettings(), defaultRegion: 'euw' });
-      const list = invoke(ch.ACCOUNTS_ADD, { riotId: 'Defaults#1' });
+      const result = invoke(ch.ACCOUNTS_ADD, { riotId: 'Defaults#1' });
+      assert.equal(result.ok, true);
+      const list = result.accounts;
       assert.equal(list.length, 1);
       assert.equal(list[0].accountType, 'Smurf');
       assert.equal(list[0].region, 'euw');
@@ -64,7 +66,7 @@ describe('accounts IPC', () => {
     });
 
     await t.test('add ignores fields outside its whitelist', () => {
-      const [a] = invoke(ch.ACCOUNTS_ADD, { riotId: 'A#1', encryptedPassword: 'x', cache: { puuid: 'evil' } });
+      const [a] = invoke(ch.ACCOUNTS_ADD, { riotId: 'A#1', encryptedPassword: 'x', cache: { puuid: 'evil' } }).accounts;
       assert.equal(a.hasPassword, false);
       assert.equal(a.cache, null);
     });
@@ -81,7 +83,9 @@ describe('accounts IPC', () => {
       assert.equal('encryptedPassword' in fromRenderer[0], false);
       for (const channel of [ch.ACCOUNTS_UPDATE, ch.ACCOUNTS_REORDER]) {
         const arg = channel === ch.ACCOUNTS_UPDATE ? { id: a.id, changes: { notes: 'x' } } : [a.id];
-        assert.equal('encryptedPassword' in invoke(channel, arg)[0], false, channel);
+        const result = invoke(channel, arg);
+        const list = channel === ch.ACCOUNTS_UPDATE ? result.accounts : result;
+        assert.equal('encryptedPassword' in list[0], false, channel);
       }
     });
 
@@ -330,7 +334,7 @@ describe('accounts IPC: undo-delete, allow-lists, settings and backup import', (
   }
   test.beforeEach(reset);
 
-  const addAccount = (fields = {}) => invoke(ch.ACCOUNTS_ADD, { accountType: 'Main', riotId: 'A#1', region: 'oce', ...fields });
+  const addAccount = (fields = {}) => invoke(ch.ACCOUNTS_ADD, { accountType: 'Main', riotId: 'A#1', region: 'oce', ...fields }).accounts;
 
   test('undo-delete', async (t) => {
     await t.test('restore uses the stashed account, never the renderer-supplied object', () => {
@@ -604,7 +608,7 @@ describe('accounts IPC: set-goal validation and zoom snapping', () => {
   test.beforeEach(reset);
 
   test('accounts:set-goal validation (N11)', async (t) => {
-    const add = () => invoke(ch.ACCOUNTS_ADD, { riotId: 'A#1', region: 'oce' })[0];
+    const add = () => invoke(ch.ACCOUNTS_ADD, { riotId: 'A#1', region: 'oce' }).accounts[0];
 
     await t.test('unknown tier/division -> INVALID_GOAL, nothing stored', () => {
       const a = add();

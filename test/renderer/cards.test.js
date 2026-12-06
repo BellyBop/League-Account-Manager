@@ -274,3 +274,67 @@ test('N1: note drafts with the real buildNotes()', async (t) => {
     assert.equal(card.ta.value, 'A', 'the draft is gone once its card was not rendered');
   });
 });
+
+// ---------------------------------------------------------------------------
+// Card edits the main process refuses (accounts:update -> { ok: false, error })
+// ---------------------------------------------------------------------------
+test('a refused favorite toggle keeps the star as stored and says why', async () => {
+  const updates = [];
+  const R = loadRenderer({
+    updateAccount: async (id, changes) => { updates.push([id, changes]); return { ok: false, error: 'EMPTY_RIOT_ID' }; },
+  });
+  R.run("regions = { kr: { label: 'KR' } }; accounts = [{ id: 'a', accountType: 'Main', riotId: 'A#1', region: 'kr', favorite: false, tags: [] }]");
+
+  await R.toggleFavorite(R.run('accounts')[0]);
+
+  assert.equal(JSON.stringify(updates), JSON.stringify([['a', { favorite: true }]]));
+  assert.equal(R.run('accounts')[0].favorite, false);
+  assert.deepEqual([...R.alerts], ['Enter a Riot ID.']);
+});
+
+test('an accepted favorite toggle keeps the new star and shows nothing', async () => {
+  const R = loadRenderer({ updateAccount: async () => ({ ok: true, accounts: [] }) });
+  R.run("regions = { kr: { label: 'KR' } }; accounts = [{ id: 'a', accountType: 'Main', riotId: 'A#1', region: 'kr', favorite: false, tags: [] }]");
+
+  await R.toggleFavorite(R.run('accounts')[0]);
+
+  assert.equal(R.run('accounts')[0].favorite, true);
+  assert.deepEqual([...R.alerts], []);
+});
+
+test('a refused notes save keeps the typed text as an unsaved draft and says why', async () => {
+  const R = loadRenderer({ updateAccount: async () => ({ ok: false, error: 'EMPTY_RIOT_ID' }) });
+  R.run("accounts = [{ id: 'a', notes: 'old' }]");
+  const account = R.run('accounts')[0];
+  const block = R.buildNotes(account);
+  const ta = block.children.find((c) => c.tagName === 'TEXTAREA');
+  const [saved, saveBtn] = block.children[1].children;
+
+  ta.value = 'new';
+  saveBtn.click();
+  await new Promise((r) => setImmediate(r));
+
+  assert.equal(account.notes, 'old');
+  assert.equal(ta.value, 'new');
+  assert.equal(ta.dataset.base, 'old', 'still a draft, so the next render keeps it');
+  assert.equal(saved.classList.contains('show'), false, 'no "Saved" tick');
+  assert.deepEqual([...R.alerts], ['Enter a Riot ID.']);
+});
+
+test('an accepted notes save shows the "Saved" tick', async () => {
+  const R = loadRenderer({ updateAccount: async () => ({ ok: true, accounts: [] }) });
+  R.run("accounts = [{ id: 'a', notes: 'old' }]");
+  const account = R.run('accounts')[0];
+  const block = R.buildNotes(account);
+  const ta = block.children.find((c) => c.tagName === 'TEXTAREA');
+  const [saved, saveBtn] = block.children[1].children;
+
+  ta.value = 'new';
+  saveBtn.click();
+  await new Promise((r) => setImmediate(r));
+
+  assert.equal(account.notes, 'new');
+  assert.equal(ta.dataset.base, 'new');
+  assert.equal(saved.classList.contains('show'), true);
+  assert.deepEqual([...R.alerts], []);
+});

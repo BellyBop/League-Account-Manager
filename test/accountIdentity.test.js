@@ -3,7 +3,7 @@
 // Account Identity (Riot ID + Region): the main-process rule, driven through
 // the real IPC handlers against a temp userData dir. The main process is the
 // authority; a refused change comes back as { ok: false, error } and leaves
-// accounts.json untouched.
+// accounts.json untouched; an accepted one comes back as { ok: true, accounts }.
 
 const { describe } = require('node:test');
 const { freshWorld } = require('./helpers/stubs');
@@ -54,7 +54,8 @@ describe('Account Identity (main process)', () => {
 
     const result = invoke(ch.ACCOUNTS_ADD, { riotId: 'Faker#KR1', region: 'na' });
 
-    assert.ok(Array.isArray(result));
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.accounts.map((a) => [a.riotId, a.region]), [['Faker#KR1', 'kr'], ['Faker#KR1', 'na']]);
     assert.deepEqual(readStored().map((a) => [a.riotId, a.region]), [['Faker#KR1', 'kr'], ['Faker#KR1', 'na']]);
   });
 
@@ -97,9 +98,29 @@ describe('Account Identity (main process)', () => {
 
     const result = invoke(ch.ACCOUNTS_UPDATE, { id: 'b', changes: { accountType: 'Alt', notes: 'hi', riotId: 'faker#kr1', region: 'kr' } });
 
-    assert.ok(Array.isArray(result));
+    assert.equal(result.ok, true);
     assert.deepEqual(readStored().map((a) => [a.id, a.accountType, a.riotId]), [['a', 'Main', 'Faker#KR1'], ['b', 'Alt', 'faker#kr1']]);
     assert.equal(readStored()[1].notes, 'hi');
+  });
+
+  test('an Account stored with an empty Riot ID can still have its other fields edited', () => {
+    seed([{ id: 'a', accountType: 'Main', riotId: '', region: 'kr' }]);
+
+    const result = invoke(ch.ACCOUNTS_UPDATE, { id: 'a', changes: { notes: 'remember to fix', favorite: true } });
+
+    assert.equal(result.ok, true);
+    assert.equal(readStored()[0].notes, 'remember to fix');
+    assert.equal(readStored()[0].favorite, true);
+  });
+
+  test('an Account stored with an empty Riot ID is still refused an empty Riot ID edit', () => {
+    seed([{ id: 'a', accountType: 'Main', riotId: '', region: 'kr' }]);
+    const before = fs.readFileSync(store.accountsPath(), 'utf8');
+
+    const result = invoke(ch.ACCOUNTS_UPDATE, { id: 'a', changes: { riotId: ' ', notes: 'x' } });
+
+    assert.deepEqual(result, { ok: false, error: 'EMPTY_RIOT_ID' });
+    assert.equal(fs.readFileSync(store.accountsPath(), 'utf8'), before);
   });
 
   test('undoing a delete restores the Account even when it duplicates another', () => {

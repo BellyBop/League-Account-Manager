@@ -1585,12 +1585,12 @@ async function saveAccountModal() {
   const result = editingId
     ? await window.api.updateAccount(editingId, fields)
     : await window.api.addAccount(fields);
-  if (!Array.isArray(result)) {
+  if (!result || !result.ok) {
     alert(friendlyError(result && result.error));
     return;
   }
   if (!editingId) {
-    setAccounts(result);
+    setAccounts(result.accounts);
     targetId = accounts[accounts.length - 1].id;
   }
 

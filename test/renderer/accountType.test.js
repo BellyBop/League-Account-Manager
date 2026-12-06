@@ -26,7 +26,7 @@ test('the card shows the Account Type from accountType', () => {
 test('the edit modal shows accountType and saving sends accountType, not label', async () => {
   const updates = [];
   const R = loadRenderer({
-    updateAccount: async (id, changes) => { updates.push({ id, changes }); return []; },
+    updateAccount: async (id, changes) => { updates.push({ id, changes }); return { ok: true, accounts: [] }; },
     getAccounts: async () => [],
   });
   R.run("settings = { defaultRegion: 'oce' }; accounts = [{ id: 'a', accountType: 'Main', riotId: 'A#1', region: 'oce', tags: [] }]");
@@ -44,7 +44,7 @@ test('the edit modal shows accountType and saving sends accountType, not label',
 test('adding sends accountType', async () => {
   const added = [];
   const R = loadRenderer({
-    addAccount: async (a) => { added.push(a); return [{ id: 'n', ...a }]; },
+    addAccount: async (a) => { added.push(a); return { ok: true, accounts: [{ id: 'n', ...a }] }; },
   });
   R.run("settings = { defaultRegion: 'oce' }; accounts = []");
   R.openAccountModal();
