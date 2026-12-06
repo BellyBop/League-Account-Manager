@@ -19,7 +19,7 @@ stubModule(fromRoot('lib/leagueClientApi.js'), {
   getCurrentSummoner: async () => ({ signedIn: false }),
 });
 const sent = { active: [], resolved: [] };
-stubModule(fromRoot('riot.js'), {
+stubModule(fromRoot('lib/riotApi.js'), {
   fetchActiveGame: async ({ puuid, region }) => {
     sent.active.push([puuid, region]);
     if (!String(puuid).startsWith('api-')) throw new Error(`Exception decrypting ${puuid}`);

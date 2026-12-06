@@ -5,7 +5,7 @@ const channels = require('../ipcChannels');
 const { getSettings, getAccounts } = require('../lib/store');
 const { getLiveGameContext } = require('../lib/leagueClientApi');
 const { buildLiveView, isLivePhase } = require('../lib/liveGame');
-const { fetchActiveGame, fetchRankEntries, fetchPuuidByRiotId, getChampionCatalogMap, getIconData } = require('../riot');
+const { fetchActiveGame, fetchRankEntries, fetchPuuidByRiotId, getChampionCatalogMap, getIconData } = require('../lib/riotApi');
 
 function registerLiveGameIpc() {
   // The live game panel under the active-account widget — only ever for the

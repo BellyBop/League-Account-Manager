@@ -11,7 +11,7 @@ const { stubModule, fromRoot } = require('./helpers/stubs');
 
 let pageImpl = async () => { throw new Error('fetchMatchPage not stubbed for this test'); };
 const pageCalls = [];
-stubModule(fromRoot('riot.js'), {
+stubModule(fromRoot('lib/riotApi.js'), {
   fetchMatchPage: (opts) => {
     pageCalls.push({ start: opts.start, count: opts.count });
     return pageImpl(opts);

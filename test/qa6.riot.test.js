@@ -1,6 +1,6 @@
 'use strict';
 
-// QA6: riot.js live-game and game-details calls against a fetch fake that
+// QA6: lib/riotApi.js live-game and game-details calls against a fetch fake that
 // behaves like Riot's API (rejects non-API puuids with "Exception
 // decrypting", 404s a player not in game, wants X-Riot-Token), plus the
 // riot:matchDetails / riot:matchTimeline handlers' input validation.
@@ -79,7 +79,7 @@ global.fetch = async (url, opts = {}) => {
   throw new Error(`unrouted ${url}`);
 };
 
-const riot = require('../riot');
+const riot = require('../lib/riotApi');
 const store = require('../lib/store');
 const ch = require('../ipcChannels');
 require('../ipc/riotDataIpc').registerRiotDataIpc();

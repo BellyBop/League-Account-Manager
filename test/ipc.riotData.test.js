@@ -2,7 +2,7 @@
 
 process.env.TZ = 'Australia/Sydney';
 
-// ipc/riotDataIpc.js (riot:fetch) and ipc/leagueClientIpc.js, with riot.js and
+// ipc/riotDataIpc.js (riot:fetch) and ipc/leagueClientIpc.js, with lib/riotApi.js and
 // the LCU client replaced by in-memory fakes.
 
 const test = require('node:test');
@@ -29,7 +29,7 @@ const riotFake = {
   profileIconUrl: (v, id) => `icon-${v}-${id}`,
   computeMasteryWidget: async () => ({}),
 };
-stubModule(fromRoot('riot.js'), riotFake);
+stubModule(fromRoot('lib/riotApi.js'), riotFake);
 
 const lcuFake = { next: { signedIn: false } };
 stubModule(fromRoot('lib/leagueClientApi.js'), {

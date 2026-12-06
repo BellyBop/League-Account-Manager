@@ -1,6 +1,6 @@
 'use strict';
 
-// riot.js with a fake global fetch — no network. Routes are matched by URL
+// lib/riotApi.js with a fake global fetch — no network. Routes are matched by URL
 // substring; every request is recorded for assertions.
 
 const test = require('node:test');
@@ -27,7 +27,7 @@ global.fetch = async (url, opts = {}) => {
   throw new Error(`unrouted fetch: ${url}`);
 };
 
-const riot = require('../riot');
+const riot = require('../lib/riotApi');
 
 const PUUID = 'puuid-abc';
 const matchBody = (id, { queueId = 420, win = true, remake = false, puuid = PUUID, end = 1_700_000_000_000 } = {}) => ({

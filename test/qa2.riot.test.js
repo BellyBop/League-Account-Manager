@@ -1,6 +1,6 @@
 'use strict';
 
-// Second QA pass: riot.js request hygiene (M5 timeouts / 429 retries) and the
+// Second QA pass: lib/riotApi.js request hygiene (M5 timeouts / 429 retries) and the
 // H3 league-v4 fallback rules. Fake global fetch, no network.
 
 const test = require('node:test');
@@ -27,7 +27,7 @@ global.fetch = async (url, opts = {}) => {
   throw new Error(`unrouted fetch: ${url}`);
 };
 
-const riot = require('../riot');
+const riot = require('../lib/riotApi');
 const PUUID = 'puuid-qa2';
 
 function baseRoutes({ entries = [], league = null, summoner = { summonerLevel: 1, profileIconId: 1 } } = {}) {
@@ -67,9 +67,9 @@ test(
   async () => {
     routes = baseRoutes();
     // Bust the module's one-day version cache by asking for the catalog
-    // through a fresh copy of riot.js.
-    delete require.cache[require.resolve('../riot')];
-    const fresh = require('../riot');
+    // through a fresh copy of lib/riotApi.js.
+    delete require.cache[require.resolve('../lib/riotApi')];
+    const fresh = require('../lib/riotApi');
     routes.push(['/data/en_US/champion.json', jsonRes(200, { data: {} })]);
     await fresh.getChampionCatalog();
     const dd = requests.filter((r) => r.url.includes('ddragon.leagueoflegends.com'));
