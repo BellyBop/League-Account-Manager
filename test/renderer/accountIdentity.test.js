@@ -30,3 +30,26 @@ test('a duplicate add refused by the main process shows the reason and keeps the
   assert.equal(R.byId('accountModal').classList.contains('hidden'), false);
   assert.equal(R.run("accounts.map((a) => a.id).join()"), 'a');
 });
+
+test('an edit refused by the main process shows the reason and keeps the modal open', async () => {
+  const confirms = [];
+  const updates = [];
+  const R = loadRenderer({
+    updateAccount: async (id, changes) => { updates.push([id, changes]); return { ok: false, error: 'DUPLICATE_ACCOUNT' }; },
+  }, { confirm: (msg) => { confirms.push(msg); return true; } });
+  R.run(`settings = { defaultRegion: 'kr' }; accounts = [
+    { id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr', tags: [] },
+    { id: 'b', accountType: 'Smurf', riotId: 'Other#KR1', region: 'kr', tags: [] },
+  ]`);
+  R.openAccountModal('b');
+  R.byId('fieldRiotId').value = 'Faker#KR1';
+  R.saveAccountModal();
+  await new Promise((r) => setImmediate(r));
+
+  assert.deepEqual(confirms, [], 'the renderer no longer asks; the main process decides');
+  assert.equal(updates.length, 1);
+  assert.equal(R.alerts.length, 1);
+  assert.match(R.alerts[0], /already tracked/i);
+  assert.equal(R.byId('accountModal').classList.contains('hidden'), false);
+  assert.equal(R.run("accounts.find((a) => a.id === 'b').riotId"), 'Other#KR1');
+});

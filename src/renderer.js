@@ -1559,11 +1559,6 @@ function closeAccountModal() {
   editingId = null;
 }
 
-function findDuplicateAccount(riotId, excludeId) {
-  const normalized = riotId.trim().toLowerCase();
-  return accounts.find((a) => a.id !== excludeId && (a.riotId || '').trim().toLowerCase() === normalized);
-}
-
 async function saveAccountModal() {
   const accountType = el('fieldAccountType').value.trim() || 'Smurf';
   const riotId = el('fieldRiotId').value.trim();
@@ -1583,24 +1578,18 @@ async function saveAccountModal() {
     return;
   }
 
-  // Edits still get the old client-side prompt until the main process
-  // enforces Account Identity on update too. Adds are decided by the main
-  // process, which refuses with a reason instead.
-  const dup = editingId && findDuplicateAccount(riotId, editingId);
-  if (dup) {
-    const dupType = dup.accountType || 'an existing account';
-    if (!confirm(`"${riotId}" is already tracked (Account Type "${dupType}"). Add it again anyway?`)) return;
-  }
-
+  // The main process enforces Account Identity on add and edit; a refusal
+  // comes back as { ok: false, error } and the modal stays open.
+  const fields = { accountType, riotId, region, email, loginUsername, notes, tags };
   let targetId = editingId;
-  if (editingId) {
-    await window.api.updateAccount(editingId, { accountType, riotId, region, email, loginUsername, notes, tags });
-  } else {
-    const result = await window.api.addAccount({ accountType, riotId, region, email, loginUsername, notes, tags });
-    if (!Array.isArray(result)) {
-      alert(friendlyError(result && result.error));
-      return;
-    }
+  const result = editingId
+    ? await window.api.updateAccount(editingId, fields)
+    : await window.api.addAccount(fields);
+  if (!Array.isArray(result)) {
+    alert(friendlyError(result && result.error));
+    return;
+  }
+  if (!editingId) {
     setAccounts(result);
     targetId = accounts[accounts.length - 1].id;
   }

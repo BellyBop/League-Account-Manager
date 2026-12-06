@@ -9,7 +9,7 @@ const { isKnownTier, isKnownDivision } = require('../lib/rank');
 const { setAccountGoal, clearAccountGoal, computeGoalProgress } = require('../lib/goals');
 const { computeNetLpToday } = require('../lib/lpLog');
 const { encryptPassword, decryptPassword, sanitizeAccount } = require('../lib/accountSecrets');
-const { identityRefusal } = require('../lib/accountIdentity');
+const { identityKey, identityRefusal } = require('../lib/accountIdentity');
 
 const CLIPBOARD_CLEAR_DELAY_MS = 30 * 1000;
 const UNDO_DELETE_WINDOW_MS = 60 * 1000;
@@ -93,7 +93,13 @@ function registerAccountsIpc() {
     const idx = accounts.findIndex((a) => a.id === id);
     const clean = cleanAccountChanges(changes);
     if (idx !== -1 && Object.keys(clean).length) {
-      accounts[idx] = { ...accounts[idx], ...clean };
+      const merged = { ...accounts[idx], ...clean };
+      // An edit that keeps the Identity Key is never refused as a duplicate,
+      // so Accounts already stored as duplicates stay editable.
+      const others = identityKey(merged) === identityKey(accounts[idx]) ? [] : accounts;
+      const refusal = identityRefusal(others, merged, id);
+      if (refusal) return { ok: false, error: refusal };
+      accounts[idx] = merged;
       saveAccounts(accounts);
     }
     return accounts.map(sanitizeAccount);
