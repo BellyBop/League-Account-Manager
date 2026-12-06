@@ -11,7 +11,6 @@ const { installElectronStub, stubModule, fromRoot } = require('./helpers/stubs')
 
 const { invoke, userDataDir } = installElectronStub();
 stubModule(fromRoot('lib/leagueClientApi.js'), { getCurrentSummoner: async () => ({ signedIn: false }) });
-stubModule(fromRoot('lib/eogDebug.js'), { saveEogDebugSnapshot: () => {}, appendPhaseTrace: () => {} });
 
 const requests = [];
 let matchStatus = 200;

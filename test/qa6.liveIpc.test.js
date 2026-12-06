@@ -63,7 +63,6 @@ stubModule(fromRoot('lib/riotClient.js'), {
   findRiotClientPath: () => null,
   endRiotClientSession: async () => ({ ok: true }),
 });
-stubModule(fromRoot('lib/eogDebug.js'), { appendPhaseTrace: () => {}, saveEogDebugSnapshot: () => {} });
 
 // --- strict Riot fake -----------------------------------------------------------
 const riotCalls = [];

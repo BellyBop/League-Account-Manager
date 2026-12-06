@@ -54,7 +54,6 @@ stubModule(fromRoot('lib/riotClient.js'), {
   readRiotClientLockfile: () => null,
   endRiotClientSession: async () => ({ ok: true }),
 });
-stubModule(fromRoot('lib/eogDebug.js'), { appendPhaseTrace: () => {}, saveEogDebugSnapshot: () => {} });
 
 const { getCurrentSummoner, normalizeRestrictions, parseUserInfo } = require('../lib/leagueClientApi');
 
