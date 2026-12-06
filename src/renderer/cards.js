@@ -5,7 +5,7 @@
 //
 // Interface: buildCard(account) -> element; captureNoteDrafts() /
 // restoreNoteDrafts(drafts) around a rebuild of the card list.
-// standingKey and sameInventory are exported for the active-account refresh.
+// standingKey and sameInventory are exported for the Signed-in Account refresh.
 // ---------------------------------------------------------------------------
 
 import {

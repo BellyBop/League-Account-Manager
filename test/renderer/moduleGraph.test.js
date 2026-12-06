@@ -82,3 +82,52 @@ test('state declared in a shared module is reachable through run(), as before', 
   assert.equal(R.run("typeof setAccounts"), 'function');
   assert.equal(R.escapeHtml('<a>'), '&lt;a&gt;');
 });
+
+test('using another module\'s top-level name without importing it is refused (it throws in a browser)', () => {
+  const entry = graph({
+    'entry.js': "import { a } from './a.js';\nexport function go() { return a() + helper(); }\n",
+    'a.js': 'export function a() { return 1; }\nexport function helper() { return 2; }\n',
+  });
+  assert.throws(() => linkModules(entry), /entry\.js.*uses "helper".*a\.js.*without importing it/);
+});
+
+test('a template-literal expression counts as a use of the name', () => {
+  const entry = graph({
+    'entry.js': "import { a } from './a.js';\nexport const s = `${a}: ${b}`;\n",
+    'a.js': 'export const a = 1;\nexport const b = 2;\n',
+  });
+  assert.throws(() => linkModules(entry), /uses "b"/);
+});
+
+test('properties, object keys, strings, comments and local bindings are not uses of another module\'s name', () => {
+  const entry = graph({
+    'entry.js': [
+      "import { a } from './a.js';",
+      '// helper() in a comment',
+      '/* and node here */',
+      'export function go(icon, { node } = {}) {',
+      "  const label = 'helper' + \"node\" + `helper`;",
+      '  const helper = a.helper;',
+      '  const obj = { helper: 1, label };',
+      '  const f = (formatClock) => formatClock;',
+      '  const g = queueName => queueName;',
+      '  try { obj.node(); } catch (count) { return count; }',
+      '  const re = /helper/g;',
+      '  return [icon, node, helper, obj, f, g, re, label];',
+      '}',
+      '',
+    ].join('\n'),
+    'a.js': [
+      'export const a = {};',
+      'export function helper() {}',
+      'export function node() {}',
+      'export function icon() {}',
+      'export function formatClock() {}',
+      'export function queueName() {}',
+      'export let count = 0;',
+      'export const label = 1;',
+      '',
+    ].join('\n'),
+  });
+  assert.doesNotThrow(() => linkModules(entry));
+});

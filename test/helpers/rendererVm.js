@@ -18,7 +18,8 @@
 //
 // Because the shared scope would hide mistakes a browser rejects, linking
 // refuses: reassigning an imported binding (call the owner's setter instead),
-// importing a name the target does not export, and import forms that can't be
+// importing a name the target does not export, using another module's
+// top-level name without importing it, and import forms that can't be
 // reproduced in one scope (default, namespace, `as` renames). No top-level
 // await either.
 //
@@ -82,8 +83,171 @@ function parseModule(file) {
       `|(?:\\+\\+|--)\\s*${n}(?![\\w$])|(^|[^.\\w$])${n}\\s*(?:\\+\\+|--)`, 'm');
     if (assign.test(uncommented)) throw new Error(`${rel(file)}: assigns imported binding "${name}"; call the owning module's setter instead`);
   }
-  return { file, code, exports, deps };
+  return { file, code, imports, exports, deps };
 }
+
+// ---------------------------------------------------------------------------
+// Missing-import check. In the one shared scope a module can call another
+// module's top-level function without importing it and still pass; a browser
+// throws a ReferenceError. So linking also refuses a module that uses a name
+// declared at top level in another module unless it imports that name.
+//
+// This is a rough tokenizer, not a parser: comments, string text and regex
+// literals are skipped (a template literal's ${...} parts are code), and a
+// name bound anywhere in the module (const/let/var/function/class, a
+// parameter, catch) counts as local for the whole module. Properties (a.x),
+// object keys ({ x: 1 }) and spread-free reads are told apart by the tokens
+// around them. It can miss a use; it should not invent one.
+// ---------------------------------------------------------------------------
+const ID_START = /[A-Za-z_$]/;
+const ID_CHAR = /[\w$]/;
+const REGEX_AFTER_WORD = new Set(['return', 'typeof', 'case', 'in', 'of', 'delete', 'void', 'throw', 'new', 'instanceof', 'do', 'else', 'yield', 'await']);
+
+function tokenize(code) {
+  const tokens = [];
+  const templateDepths = []; // brace depth at which each open `${` resumes its template
+  let depth = 0;
+  let i = 0;
+  const n = code.length;
+  const push = (kind, t) => tokens.push({ kind, t });
+  // Template text from j; returns the index after the closing backtick or `${`.
+  const scanTemplate = (j) => {
+    while (j < n) {
+      if (code[j] === '\\') { j += 2; continue; }
+      if (code[j] === '`') { push('str', '`'); return j + 1; }
+      if (code[j] === '$' && code[j + 1] === '{') { templateDepths.push(depth); push('punct', '${'); return j + 2; }
+      j++;
+    }
+    return n;
+  };
+  const regexAllowed = () => {
+    const last = tokens[tokens.length - 1];
+    if (!last) return true;
+    if (last.kind === 'id') return REGEX_AFTER_WORD.has(last.t);
+    if (last.kind === 'str' || last.kind === 'num' || last.kind === 're') return false;
+    return ![')', ']', '}'].includes(last.t);
+  };
+  while (i < n) {
+    const c = code[i];
+    if (/\s/.test(c)) { i++; continue; }
+    if (c === '/' && code[i + 1] === '/') { const e = code.indexOf('\n', i); i = e < 0 ? n : e; continue; }
+    if (c === '/' && code[i + 1] === '*') { const e = code.indexOf('*/', i + 2); i = e < 0 ? n : e + 2; continue; }
+    if (c === '"' || c === "'") {
+      let j = i + 1;
+      while (j < n && code[j] !== c && code[j] !== '\n') j += code[j] === '\\' ? 2 : 1;
+      push('str', c); i = j + 1; continue;
+    }
+    if (c === '`') { i = scanTemplate(i + 1); continue; }
+    if (c === '}' && templateDepths.length && templateDepths[templateDepths.length - 1] === depth) {
+      templateDepths.pop(); i = scanTemplate(i + 1); continue;
+    }
+    if (c === '/' && regexAllowed()) {
+      let j = i + 1;
+      let inClass = false;
+      while (j < n && code[j] !== '\n') {
+        if (code[j] === '\\') { j += 2; continue; }
+        if (code[j] === '[') inClass = true;
+        else if (code[j] === ']') inClass = false;
+        else if (code[j] === '/' && !inClass) break;
+        j++;
+      }
+      j++;
+      while (j < n && ID_CHAR.test(code[j])) j++;
+      push('re', '/'); i = j; continue;
+    }
+    if (ID_START.test(c)) {
+      let j = i + 1;
+      while (j < n && ID_CHAR.test(code[j])) j++;
+      push('id', code.slice(i, j)); i = j; continue;
+    }
+    if (/\d/.test(c)) {
+      let j = i + 1;
+      while (j < n && /[\w.]/.test(code[j])) j++;
+      push('num', code.slice(i, j)); i = j; continue;
+    }
+    if (code.startsWith('...', i)) { push('punct', '...'); i += 3; continue; }
+    if (code.startsWith('=>', i)) { push('punct', '=>'); i += 2; continue; }
+    if (code.startsWith('?.', i) && !/\d/.test(code[i + 2] || '')) { push('punct', '.'); i += 2; continue; }
+    if (c === '{') depth++;
+    if (c === '}') depth--;
+    push('punct', c); i++;
+  }
+  return tokens;
+}
+
+// Identifiers inside the bracket pair that opens at tokens[open].
+function namesInside(tokens, open) {
+  const pairs = { '(': ')', '{': '}', '[': ']' };
+  const close = pairs[tokens[open].t];
+  const names = [];
+  let level = 0;
+  for (let k = open; k < tokens.length; k++) {
+    const { kind, t } = tokens[k];
+    if (t === tokens[open].t) level++;
+    else if (t === close && --level === 0) break;
+    else if (kind === 'id') names.push(t);
+  }
+  return names;
+}
+
+// { bound, used }: names the module binds somewhere, and names it reads as
+// variables (not properties or object keys).
+function bindingsAndUses(code) {
+  const tokens = tokenize(code);
+  const bound = new Set();
+  const used = new Set();
+  tokens.forEach(({ kind, t }, k) => {
+    const prev = tokens[k - 1] || {};
+    const next = tokens[k + 1] || {};
+    if (kind === 'id' && ['const', 'let', 'var'].includes(t)) {
+      if (next.kind === 'id') bound.add(next.t);
+      else if (next.t === '{' || next.t === '[') namesInside(tokens, k + 1).forEach((x) => bound.add(x));
+    } else if (kind === 'id' && (t === 'function' || t === 'class')) {
+      let j = k + 1;
+      if (tokens[j] && tokens[j].t === '*') j++;
+      if (tokens[j] && tokens[j].kind === 'id') bound.add(tokens[j++].t);
+      if (t === 'function' && tokens[j] && tokens[j].t === '(') namesInside(tokens, j).forEach((x) => bound.add(x));
+    } else if (kind === 'id' && t === 'catch' && next.t === '(') {
+      namesInside(tokens, k + 1).forEach((x) => bound.add(x));
+    } else if (t === '=>') {
+      if (prev.kind === 'id') bound.add(prev.t);
+      else if (prev.t === ')') {
+        let level = 0;
+        let j = k - 1;
+        for (; j >= 0; j--) {
+          if (tokens[j].t === ')') level++;
+          else if (tokens[j].t === '(' && --level === 0) break;
+        }
+        if (j >= 0) namesInside(tokens, j).forEach((x) => bound.add(x));
+      }
+    } else if (kind === 'id') {
+      if (prev.t === '.') return; // property access (a.x, a?.x)
+      if (next.t === ':' && (prev.t === '{' || prev.t === ',')) return; // object key
+      used.add(t);
+    }
+  });
+  return { bound, used };
+}
+
+const TOP_LEVEL_DECL_RE = /^(?:async\s+)?(?:function\*?|const|let|var|class)\s+([\w$]+)/gm;
+
+function checkMissingImports(mods) {
+  const declaredBy = new Map();
+  for (const mod of mods) {
+    for (const m of mod.code.matchAll(TOP_LEVEL_DECL_RE)) declaredBy.set(m[1], mod.file);
+  }
+  for (const mod of mods) {
+    const imported = new Set(mod.imports);
+    const { bound, used } = bindingsAndUses(mod.code);
+    for (const name of used) {
+      const owner = declaredBy.get(name);
+      if (owner && owner !== mod.file && !imported.has(name) && !bound.has(name)) {
+        throw new Error(`${rel(mod.file)}: uses "${name}" (declared in ${rel(owner)}) without importing it; it throws in a browser`);
+      }
+    }
+  }
+}
+
 
 // Returns [{ file, code }] in evaluation order, entry last.
 function linkModules(entry) {
@@ -105,6 +269,7 @@ function linkModules(entry) {
       }
     }
   }
+  checkMissingImports(order);
   return order.map(({ file, code }) => ({ file, code }));
 }
 

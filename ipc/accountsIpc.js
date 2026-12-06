@@ -10,6 +10,7 @@ const { setAccountGoal, clearAccountGoal, computeGoalProgress } = require('../li
 const { computeNetLpToday } = require('../lib/lpLog');
 const { encryptPassword, decryptPassword, sanitizeAccount } = require('../lib/accountSecrets');
 const { identityKey, identityRefusal, duplicateRefusal } = require('../lib/accountIdentity');
+const { DEFAULT_ACCOUNT_TYPE } = require('../lib/constants');
 
 const CLIPBOARD_CLEAR_DELAY_MS = 30 * 1000;
 const UNDO_DELETE_WINDOW_MS = 60 * 1000;
@@ -73,7 +74,7 @@ function registerAccountsIpc() {
     const fields = cleanAccountChanges(account);
     const added = {
       id,
-      accountType: fields.accountType || 'Smurf',
+      accountType: fields.accountType || DEFAULT_ACCOUNT_TYPE,
       riotId: fields.riotId || '',
       region: fields.region || getSettings().defaultRegion || 'oce',
       email: fields.email || '',

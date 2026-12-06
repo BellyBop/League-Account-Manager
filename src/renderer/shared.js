@@ -78,3 +78,7 @@ export function friendlyError(code) {
 export function finiteOrNull(v) {
   return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
+
+// The Account Type a new Account gets when none is typed (the main process
+// uses the same default: DEFAULT_ACCOUNT_TYPE in lib/constants.js).
+export const DEFAULT_ACCOUNT_TYPE = 'Smurf';

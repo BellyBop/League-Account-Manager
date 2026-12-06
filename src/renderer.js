@@ -7,7 +7,7 @@
 
 import {
   el, accounts, settings, regions, setAccounts, setSettings, setRegions,
-  button, escapeHtml, titleCase, finiteOrNull, friendlyError,
+  button, escapeHtml, titleCase, finiteOrNull, friendlyError, DEFAULT_ACCOUNT_TYPE,
 } from './renderer/shared.js';
 import {
   buildCard, captureNoteDrafts, restoreNoteDrafts, standingKey, sameInventory,
@@ -1305,7 +1305,7 @@ export function openAccountModal(id) {
 
   if (isEdit) {
     const a = accounts.find((x) => x.id === id);
-    el('fieldAccountType').value = a.accountType || 'Smurf';
+    el('fieldAccountType').value = a.accountType || DEFAULT_ACCOUNT_TYPE;
     el('fieldRiotId').value = a.riotId || '';
     el('fieldRegion').value = a.region || settings.defaultRegion;
     el('fieldEmail').value = a.email || '';
@@ -1316,7 +1316,7 @@ export function openAccountModal(id) {
     setModalTags(accountTags(a));
     el('fieldRemovePasswordRow').classList.toggle('hidden', !a.hasPassword);
   } else {
-    el('fieldAccountType').value = 'Smurf';
+    el('fieldAccountType').value = DEFAULT_ACCOUNT_TYPE;
     el('fieldRiotId').value = '';
     el('fieldRegion').value = settings.defaultRegion || 'oce';
     el('fieldEmail').value = '';
@@ -1560,7 +1560,7 @@ function closeAccountModal() {
 }
 
 async function saveAccountModal() {
-  const accountType = el('fieldAccountType').value.trim() || 'Smurf';
+  const accountType = el('fieldAccountType').value.trim() || DEFAULT_ACCOUNT_TYPE;
   const riotId = el('fieldRiotId').value.trim();
   const region = el('fieldRegion').value;
   const email = el('fieldEmail').value.trim();
