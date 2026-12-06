@@ -288,3 +288,41 @@ test('N49 re-check: index.html — no aria-live on the panel or the popup body; 
   assert.match(html, /id="liveAnnounce" class="visually-hidden" role="status"/);
   assert.match(html, /id="gameAnnounce" class="visually-hidden" role="status"/);
 });
+
+// --- a real buildLiveView rendered by the panel -------------------------------
+// Builds the view with lib/liveGame.js against strict injected fakes (any
+// non-API puuid is rejected the way Riot rejects it), then renders it.
+{
+  const { buildLiveView, resetLiveGameCache } = require('../../lib/liveGame');
+
+  const champions = { version: 'v', byId: new Map([[103, { key: 'Ahri', name: 'Ahri' }]]) };
+  function deps({ game, ranks = {}, resolve = {} } = {}) {
+    const calls = { rank: [], resolve: [], active: 0 };
+    const strict = (p) => { if (!/^(api-|p\d+$)/.test(String(p))) throw new Error(`Exception decrypting ${p}`); };
+    return {
+      calls,
+      deps: {
+        fetchActiveGame: async ({ puuid }) => { strict(puuid); calls.active += 1; return typeof game === 'function' ? game() : game; },
+        fetchRankEntries: async ({ puuid }) => { strict(puuid); calls.rank.push(puuid); return ranks[puuid] || []; },
+        resolvePuuid: async ({ gameName, tagLine }) => { calls.resolve.push(`${gameName}#${tagLine}`); return resolve[`${gameName}#${tagLine}`] || null; },
+        getChampions: async () => champions,
+        getIcons: async () => ({}),
+      },
+    };
+  }
+  const entry = (queueType, tier) => ({ queueType, tier, rank: 'I', leaguePoints: 1, wins: 1, losses: 1 });
+
+  test('a Flex/5s game: a player shown with their Solo/Duo rank (fallback) is labelled as such, not as Flex',
+    async () => {
+      resetLiveGameCache();
+      const game = { gameId: 9, gameQueueConfigId: 440, participants: [{ puuid: 'api-me', teamId: 100, championId: 103, riotId: 'Me#1' }] };
+      const { deps: d } = deps({ game, ranks: { 'api-me': [entry('RANKED_SOLO_5x5', 'GOLD')] } });
+      const view = await buildLiveView({ ctx: { phase: 'InProgress', puuid: 'c', queueId: 440 }, apiPuuid: 'api-me', apiKey: 'k', region: 'oce', deps: d });
+      assert.equal(view.rankQueue, 'flex');
+      assert.equal(view.teams[0].players[0].rank.queue, 'solo');
+      const R = loadRenderer({}, { clearInterval: () => {} });
+      R.renderLivePanel({ ok: true, ...view });
+      const text = R.byId('liveBody').descendants().map((n) => n.textContent).join(' ');
+      assert.match(text, /Solo/, `the fallback is labelled: ${text}`);
+    });
+}

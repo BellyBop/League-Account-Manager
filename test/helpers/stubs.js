@@ -2,7 +2,8 @@
 
 // Shared test scaffolding. `node --test` runs every test file in its own
 // process, so stubbing modules in require.cache here only ever affects the
-// one file that asked for it.
+// one file that asked for it. Within one file, freshWorld() gives each
+// describe() block its own module registry.
 //
 // Nothing in here touches the real userData folder: the stubbed
 // `electron.app.getPath()` always points at a fresh temp dir.
@@ -49,6 +50,18 @@ function freshRequire(rel) {
   const abs = require.resolve(fromRoot(rel));
   delete require.cache[abs];
   return require(abs);
+}
+
+// Drops every project module (everything under the repo root except test/ and
+// node_modules/) and the electron stub from require.cache. A describe() block
+// calls it first, then installs its own stubs and requires the code under
+// test, so it shares no module-level state with the blocks before it.
+function freshWorld() {
+  const skip = [path.join(ROOT, 'test') + path.sep, path.join(ROOT, 'node_modules') + path.sep];
+  for (const key of Object.keys(require.cache)) {
+    if (key.startsWith(ROOT + path.sep) && !skip.some((p) => key.startsWith(p))) delete require.cache[key];
+  }
+  delete require.cache[require.resolve('electron')];
 }
 
 // A reversible, obviously-fake safeStorage: "enc:" + base64. Enough to prove
@@ -141,6 +154,7 @@ module.exports = {
   makeTempDir,
   stubModule,
   freshRequire,
+  freshWorld,
   makeSafeStorage,
   installElectronStub,
   deferred,
