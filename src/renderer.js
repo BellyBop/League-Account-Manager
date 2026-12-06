@@ -7,7 +7,7 @@
 
 import {
   el, accounts, settings, regions, setAccounts, setSettings, setRegions,
-  button, escapeHtml, titleCase, finiteOrNull,
+  button, escapeHtml, titleCase, finiteOrNull, friendlyError,
 } from './renderer/shared.js';
 import {
   buildCard, captureNoteDrafts, restoreNoteDrafts, standingKey, sameInventory,
@@ -1583,7 +1583,10 @@ async function saveAccountModal() {
     return;
   }
 
-  const dup = findDuplicateAccount(riotId, editingId);
+  // Edits still get the old client-side prompt until the main process
+  // enforces Account Identity on update too. Adds are decided by the main
+  // process, which refuses with a reason instead.
+  const dup = editingId && findDuplicateAccount(riotId, editingId);
   if (dup) {
     const dupType = dup.accountType || 'an existing account';
     if (!confirm(`"${riotId}" is already tracked (Account Type "${dupType}"). Add it again anyway?`)) return;
@@ -1593,7 +1596,12 @@ async function saveAccountModal() {
   if (editingId) {
     await window.api.updateAccount(editingId, { accountType, riotId, region, email, loginUsername, notes, tags });
   } else {
-    setAccounts(await window.api.addAccount({ accountType, riotId, region, email, loginUsername, notes, tags }));
+    const result = await window.api.addAccount({ accountType, riotId, region, email, loginUsername, notes, tags });
+    if (!Array.isArray(result)) {
+      alert(friendlyError(result && result.error));
+      return;
+    }
+    setAccounts(result);
     targetId = accounts[accounts.length - 1].id;
   }
 

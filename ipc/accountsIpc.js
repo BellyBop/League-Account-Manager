@@ -9,6 +9,7 @@ const { isKnownTier, isKnownDivision } = require('../lib/rank');
 const { setAccountGoal, clearAccountGoal, computeGoalProgress } = require('../lib/goals');
 const { computeNetLpToday } = require('../lib/lpLog');
 const { encryptPassword, decryptPassword, sanitizeAccount } = require('../lib/accountSecrets');
+const { identityRefusal } = require('../lib/accountIdentity');
 
 const CLIPBOARD_CLEAR_DELAY_MS = 30 * 1000;
 const UNDO_DELETE_WINDOW_MS = 60 * 1000;
@@ -69,7 +70,7 @@ function registerAccountsIpc() {
     const accounts = getAccounts();
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const fields = cleanAccountChanges(account);
-    accounts.push({
+    const added = {
       id,
       accountType: fields.accountType || 'Smurf',
       riotId: fields.riotId || '',
@@ -79,7 +80,10 @@ function registerAccountsIpc() {
       notes: fields.notes || '',
       tags: fields.tags || [],
       cache: null,
-    });
+    };
+    const refusal = identityRefusal(accounts, added);
+    if (refusal) return { ok: false, error: refusal };
+    accounts.push(added);
     saveAccounts(accounts);
     return accounts.map(sanitizeAccount);
   });

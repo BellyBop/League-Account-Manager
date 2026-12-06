@@ -55,7 +55,7 @@ describe('accounts IPC', () => {
   test('accounts', async (t) => {
     await t.test('add fills defaults (region from settings) and returns sanitized accounts', () => {
       store.saveSettings({ ...store.getSettings(), defaultRegion: 'euw' });
-      const list = invoke(ch.ACCOUNTS_ADD, {});
+      const list = invoke(ch.ACCOUNTS_ADD, { riotId: 'Defaults#1' });
       assert.equal(list.length, 1);
       assert.equal(list[0].accountType, 'Smurf');
       assert.equal(list[0].region, 'euw');

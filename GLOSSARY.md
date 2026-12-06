@@ -5,8 +5,12 @@ A desktop app for one player to track their own League of Legends accounts (main
 ## Accounts
 
 **Account**:
-One Riot account the player tracks, shown as one card. An Account is identified by its Riot ID and Region; no two Accounts share both.
+One Riot account the player tracks, shown as one card. An Account is identified by its Identity Key; no two Accounts share one.
 _Avoid_: card, profile, smurf (as a generic word)
+
+**Identity Key**:
+An Account's Riot ID, ignoring letter case and surrounding spaces, together with its Region. The same Riot ID on two Regions is two Accounts.
+_Avoid_: account id (that is the internal storage id), duplicate key
 
 **Riot ID**:
 The player-facing name of an Account, written `GameName#TAG`.

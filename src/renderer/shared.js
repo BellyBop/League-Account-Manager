@@ -52,6 +52,10 @@ export function friendlyError(code) {
       return 'Account not found. Check the Riot ID and region.';
     case 'BAD_RIOT_ID':
       return 'Riot ID must look like GameName#TAG.';
+    case 'EMPTY_RIOT_ID':
+      return 'Enter a Riot ID.';
+    case 'DUPLICATE_ACCOUNT':
+      return 'An Account with this Riot ID and Region is already tracked.';
     case 'RATE_LIMITED':
       return 'Rate limited by Riot. Wait a moment and refresh again.';
     case 'TIMEOUT':
