@@ -1,6 +1,6 @@
 'use strict';
 
-// Game details popup, main-process side: riot.js summarizeMatch /
+// Game details popup, main-process side: lib/riotApi.js summarizeMatch /
 // fetchMatchSummary and the riot:matchDetails handler. Fake fetch, no network.
 
 const test = require('node:test');
@@ -55,7 +55,7 @@ global.fetch = async (url) => {
   throw new Error(`unrouted ${url}`);
 };
 
-const riot = require('../riot');
+const riot = require('../lib/riotApi');
 const store = require('../lib/store');
 const ch = require('../ipcChannels');
 require('../ipc/riotDataIpc').registerRiotDataIpc();

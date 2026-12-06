@@ -31,7 +31,7 @@ const riotFake = {
   profileIconUrl: (v, id) => `icon-${v}-${id}`,
   computeMasteryWidget: async () => ({}),
 };
-stubModule(fromRoot('riot.js'), riotFake);
+stubModule(fromRoot('lib/riotApi.js'), riotFake);
 
 const lcuFake = { next: { signedIn: false } };
 stubModule(fromRoot('lib/leagueClientApi.js'), {

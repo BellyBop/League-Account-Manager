@@ -6,11 +6,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { stubModule, fromRoot } = require('./helpers/stubs');
 
-// lib/todayMatches.js destructures fetchMatchPage from ../riot at load time,
+// lib/todayMatches.js destructures fetchMatchPage from ../lib/riotApi at load time,
 // so the stub has to be in place first. `pageImpl` is swapped per test.
 let pageImpl = async () => { throw new Error('fetchMatchPage not stubbed for this test'); };
 const pageCalls = [];
-stubModule(fromRoot('riot.js'), {
+stubModule(fromRoot('lib/riotApi.js'), {
   fetchMatchPage: (opts) => {
     pageCalls.push({ start: opts.start, count: opts.count, puuid: opts.puuid, region: opts.region });
     return pageImpl(opts);

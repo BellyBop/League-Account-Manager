@@ -4,7 +4,7 @@
 // edges faked:
 //   fake League Client (lib/riotClient.js stub)  ->  REAL lib/leagueClientApi.js
 //   getLiveGameContext  ->  REAL ipc/liveGameIpc.js  ->  REAL lib/liveGame.js
-//   ->  strict Riot fake (riot.js stub).
+//   ->  strict Riot fake (lib/riotApi.js stub).
 //
 // The Riot fake behaves like the real API: it rejects any puuid that isn't an
 // API puuid ("api-...") with "Exception decrypting", the way Riot rejected
@@ -83,7 +83,7 @@ const champions = {
     [22, { key: 'Ashe', name: 'Ashe' }], [157, { key: 'Yasuo', name: 'Yasuo' }], [238, { key: 'Zed', name: 'Zed' }],
   ]),
 };
-stubModule(fromRoot('riot.js'), {
+stubModule(fromRoot('lib/riotApi.js'), {
   fetchActiveGame: async (args) => {
     riotCalls.push(['active', args]);
     if (spectator.gate) await spectator.gate;
@@ -485,7 +485,7 @@ test('N54 re-check: a gap is retried next poll, only the gap is re-asked (fake h
 });
 
 // Holds fetchActiveGame open until `gate` resolves (for race tests).
-// (The IPC module destructured riot.js at require time, so the gate lives in the stub.)
+// (The IPC module destructured lib/riotApi.js at require time, so the gate lives in the stub.)
 function riot_gate(gate) {
   spectator.gate = gate;
   return { restore: () => { spectator.gate = null; } };

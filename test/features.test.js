@@ -16,7 +16,7 @@ const { invoke, dialogQueue, userDataDir } = env;
 stubModule(fromRoot('lib/riotClient.js'), { readInstallManifest: () => null, localApiRequest: async () => { throw new Error('offline'); } });
 stubModule(fromRoot('lib/leagueClientApi.js'), { getCurrentSummoner: async () => ({ signedIn: false }), signOut: async () => ({ ok: true }) });
 let pageImpl = async () => ({ matches: [], requestedCount: 0 });
-stubModule(fromRoot('riot.js'), {
+stubModule(fromRoot('lib/riotApi.js'), {
   REGIONS: require('../lib/regions').REGIONS,
   fetchMatchPage: (opts) => pageImpl(opts),
 });

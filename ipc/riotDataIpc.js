@@ -2,7 +2,7 @@
 
 const { ipcMain } = require('electron');
 const channels = require('../ipcChannels');
-const { fetchAccountData, fetchMatchSummary, fetchMatchTimeline, REGIONS, validateApiKey, getChampionCatalog } = require('../riot');
+const { fetchAccountData, fetchMatchSummary, fetchMatchTimeline, REGIONS, validateApiKey, getChampionCatalog } = require('../lib/riotApi');
 const { getSettings, saveSettings, getAccounts, updateStoredAccount } = require('../lib/store');
 const { loadMatchCache, saveMatchCache } = require('../lib/matchCache');
 const { ensureTodayMatches, todayWinLoss, todayPlaytimeSeconds } = require('../lib/todayMatches');

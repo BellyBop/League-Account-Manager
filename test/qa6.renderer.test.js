@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const { loadRenderer, settle } = require('./helpers/rendererVm');
 const { deferred, fromRoot } = require('./helpers/stubs');
-const riot = require('../riot');
+const riot = require('../lib/riotApi');
 
 // Timers the renderer creates, so leaks / duplicates are visible.
 const timers = { nextId: 1, intervals: new Map(), timeouts: new Map() };
@@ -191,7 +191,7 @@ test('chart: objectives are available without a pointer (keyboard / screen reade
 // --- Arena ------------------------------------------------------------------------
 
 test('arena: every player of a 16-player Arena game appears on the scoreboard',
-  { todo: 'BUG (Low): the scoreboard groups players by info.teams; playerSubteamId/placement are ignored, so Arena players whose teamId has no info.teams entry are dropped (and the rest are labelled Blue/Red side), src/renderer.js:3276 + riot.js:355' },
+  { todo: 'BUG (Low): the scoreboard groups players by info.teams; playerSubteamId/placement are ignored, so Arena players whose teamId has no info.teams entry are dropped (and the rest are labelled Blue/Red side), src/renderer.js:3276 + lib/riotApi.js:355' },
   () => {
     const arena = {
       metadata: { matchId: 'OC1_1' },

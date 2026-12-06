@@ -1,13 +1,13 @@
 'use strict';
 
 // Live game lookup (lib/liveGame.js) with injected fakes, plus the parts of
-// riot.js it and the graph tabs rely on: summarizeTimeline and runes in
+// lib/riotApi.js it and the graph tabs rely on: summarizeTimeline and runes in
 // summarizeMatch. No network.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildLiveView, rankFromEntries, resetLiveGameCache } = require('../lib/liveGame');
-const riot = require('../riot');
+const riot = require('../lib/riotApi');
 
 const champions = {
   version: '15.1.1',
