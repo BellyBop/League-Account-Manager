@@ -9,6 +9,15 @@ import {
   el, accounts, settings, regions, setAccounts, setSettings, setRegions,
   button, escapeHtml, titleCase, friendlyError,
 } from './renderer/shared.js';
+import {
+  setSearchText, activeFilterCount, matchesFilters, allTagsInUse, isTagFiltered,
+  toggleTagFilter, buildFilterTagRow, setupFilterPanel,
+} from './renderer/filters.js';
+import { openFindModal, renderFindResults } from './renderer/find.js';
+import {
+  applyAppearance, setupAppearance, openSettings, closeSettings, toggleCloudBackupEnabled,
+  toggleLocalIncludePasswords, toggleCloudIncludePasswords, saveSettings,
+} from './renderer/settings.js';
 
 const cardsEl = el('cards');
 const emptyStateEl = el('emptyState');
@@ -17,25 +26,17 @@ const keyWarningEl = el('keyWarning');
 
 let editingId = null; // null => adding a new account
 let mastery = null;
-let searchText = '';
-let filterType = '';
-// Per-queue tier range, e.g. { solo: { min: 'DIAMOND', max: '' }, ... } —
-// '' means unbounded. See matchesFilters / buildFilterPanel.
-let filterRanks = emptyRankFilters();
-// Tag filter: accounts with any (or all, per filterTagMode) of these tags.
-let filterTags = [];
-let filterTagMode = 'any';
 // Tags being edited in the account modal (see setupTagEditor).
 let modalTags = [];
 let sortBy = ''; // '' = manual/drag order; see compareBySort below
 let draggedAccountId = null;
 let activeAccountStatus = null;
-let appVersion = '';
+export let appVersion = '';
 
 // Data Dragon champion list (numeric id -> { key, name }), for labelling an
 // account's owned-champion / owned-skin ID lists. Pictures come from Community
 // Dragon by numeric id and don't need this.
-let championById = new Map();
+export let championById = new Map();
 let collectionState = null; // { kind, ign, items } for the owned-collection modal
 
 const ACTIVE_ACCOUNT_POLL_MS = 15000;
@@ -187,6 +188,7 @@ function keyFormatInvalid() {
 // forever). It can go stale if the key expires mid-session with no refresh
 // after — same as before this flag existed; the next manual refresh corrects it.
 let keyKnownGood = false;
+export function setKeyKnownGood(value) { keyKnownGood = value; }
 
 // Broader check driving the top banner: also treats the key as invalid once
 // any account's refresh has actually hit a 401/403, since a dev key still
@@ -204,246 +206,6 @@ function keyLooksMissing() {
 // ---------------------------------------------------------------------------
 // Rendering
 // ---------------------------------------------------------------------------
-// The queues the filter panel and rank sorts cover — keys match the rank
-// fields on account.cache (see lib/riotApi.js's fetchAccountData).
-const RANK_QUEUES = [
-  { key: 'solo', label: 'Solo/Duo' },
-  { key: 'flex', label: 'Flex' },
-  { key: 'fives', label: '5s' },
-];
-// Lowest to highest, Unranked below Iron — a range filter is just two
-// indexes into this.
-const FILTER_TIERS = [
-  'UNRANKED', 'IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD',
-  'DIAMOND', 'MASTER', 'GRANDMASTER', 'CHALLENGER',
-];
-const FILTER_STORAGE_KEY = 'accountFilters';
-
-function emptyRankFilters() {
-  return { solo: { min: '', max: '' }, flex: { min: '', max: '' }, fives: { min: '', max: '' } };
-}
-
-function queueTier(account, key) {
-  return (account.cache && account.cache[key] && account.cache[key].tier) || 'UNRANKED';
-}
-
-function matchesRankFilters(account) {
-  for (const { key } of RANK_QUEUES) {
-    const { min, max } = filterRanks[key];
-    if (!min && !max) continue;
-    const idx = FILTER_TIERS.indexOf(queueTier(account, key));
-    if (min && idx < FILTER_TIERS.indexOf(min)) return false;
-    if (max && idx > FILTER_TIERS.indexOf(max)) return false;
-  }
-  return true;
-}
-
-function matchesTagFilter(account) {
-  if (!filterTags.length) return true;
-  const have = new Set(accountTags(account).map((t) => t.toLowerCase()));
-  const want = filterTags.map((t) => t.toLowerCase());
-  return filterTagMode === 'all' ? want.every((t) => have.has(t)) : want.some((t) => have.has(t));
-}
-
-function activeFilterCount() {
-  let n = filterType ? 1 : 0;
-  if (filterTags.length) n += 1;
-  for (const { key } of RANK_QUEUES) if (filterRanks[key].min || filterRanks[key].max) n += 1;
-  return n;
-}
-
-function matchesFilters(account) {
-  if (filterType && account.label !== filterType) return false;
-  if (!matchesRankFilters(account)) return false;
-  if (!matchesTagFilter(account)) return false;
-  if (!searchText) return true;
-  const region = (regions[account.region] && regions[account.region].label) || account.region || '';
-  const haystack = [
-    account.label,
-    account.riotId,
-    account.email,
-    account.loginUsername,
-    account.notes,
-    region,
-    ...accountTags(account),
-  ].join(' ').toLowerCase();
-  return haystack.includes(searchText);
-}
-
-// Filter choices are a per-viewer convenience, so they're remembered in
-// localStorage — wrapped, since a missing/blocked store just means defaults.
-function loadSavedFilters() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(FILTER_STORAGE_KEY) || 'null');
-    if (!saved) return;
-    filterType = typeof saved.type === 'string' ? saved.type : '';
-    filterTags = normalizeTagList(saved.tags);
-    filterTagMode = saved.tagMode === 'all' ? 'all' : 'any';
-    for (const { key } of RANK_QUEUES) {
-      const r = (saved.ranks && saved.ranks[key]) || {};
-      filterRanks[key] = {
-        min: FILTER_TIERS.includes(r.min) ? r.min : '',
-        max: FILTER_TIERS.includes(r.max) ? r.max : '',
-      };
-    }
-  } catch (e) {
-    // Fall back to no filters.
-  }
-}
-
-function saveFilters() {
-  try {
-    localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify({ type: filterType, ranks: filterRanks, tags: filterTags, tagMode: filterTagMode }));
-  } catch (e) {
-    // Not persisted this time — the filters still apply for this session.
-  }
-}
-
-function tierSelect(value, anyLabel, onChange) {
-  const select = document.createElement('select');
-  select.className = 'filter-select';
-  const any = new Option(anyLabel, '');
-  select.appendChild(any);
-  for (const tier of FILTER_TIERS) select.appendChild(new Option(titleCase(tier), tier));
-  select.value = value;
-  select.addEventListener('change', () => onChange(select.value));
-  return select;
-}
-
-// One row per ranked queue: "Solo/Duo  [Any ▾] to [Any ▾]". Rebuilt on reset
-// so every select reflects the cleared state.
-function buildFilterRankRows() {
-  const rows = el('filterRankRows');
-  rows.innerHTML = '';
-  for (const { key, label } of RANK_QUEUES) {
-    const row = document.createElement('div');
-    row.className = 'filter-row';
-    const name = document.createElement('span');
-    name.className = 'filter-row-label';
-    name.textContent = label;
-    const update = (bound) => (value) => {
-      filterRanks[key][bound] = value;
-      saveFilters();
-      render();
-    };
-    const min = tierSelect(filterRanks[key].min, 'Lowest', update('min'));
-    const max = tierSelect(filterRanks[key].max, 'Highest', update('max'));
-    min.setAttribute('aria-label', `${label} minimum rank`);
-    max.setAttribute('aria-label', `${label} maximum rank`);
-    const to = document.createElement('span');
-    to.className = 'filter-to';
-    to.textContent = 'to';
-    row.append(name, min, to, max);
-    rows.appendChild(row);
-  }
-}
-
-// Every tag in use (first spelling wins, case-insensitively), most-used
-// first, plus any tag still selected in the filter so it can be cleared even
-// after the last account using it drops it.
-function allTagsInUse() {
-  const counts = new Map();
-  for (const account of accounts) {
-    for (const tag of accountTags(account)) {
-      const key = tag.toLowerCase();
-      const entry = counts.get(key) || { tag, count: 0 };
-      entry.count += 1;
-      counts.set(key, entry);
-    }
-  }
-  for (const tag of filterTags) {
-    if (!counts.has(tag.toLowerCase())) counts.set(tag.toLowerCase(), { tag, count: 0 });
-  }
-  return [...counts.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag)).map((e) => e.tag);
-}
-
-function isTagFiltered(tag) {
-  return filterTags.some((t) => t.toLowerCase() === tag.toLowerCase());
-}
-
-function toggleTagFilter(tag) {
-  filterTags = isTagFiltered(tag)
-    ? filterTags.filter((t) => t.toLowerCase() !== tag.toLowerCase())
-    : [...filterTags, tag];
-  saveFilters();
-  render();
-}
-
-// Rebuilt on every render(), since tags come and go as accounts are edited.
-function buildFilterTagRow() {
-  const row = el('filterTagRow');
-  row.innerHTML = '';
-  const tags = allTagsInUse();
-  if (!tags.length) {
-    const empty = document.createElement('span');
-    empty.className = 'filter-tag-empty';
-    empty.textContent = 'No tags yet — add some when editing an account.';
-    row.appendChild(empty);
-  }
-  for (const tag of tags) {
-    row.appendChild(tagChip(tag, { pressed: isTagFiltered(tag), onClick: () => toggleTagFilter(tag) }));
-  }
-  for (const btn of [el('filterTagModeAny'), el('filterTagModeAll')]) {
-    btn.setAttribute('aria-checked', String(btn.dataset.mode === filterTagMode));
-    btn.tabIndex = btn.dataset.mode === filterTagMode ? 0 : -1;
-  }
-}
-
-function setFilterPanelOpen(open) {
-  el('filterPanel').classList.toggle('hidden', !open);
-  el('filterBtn').setAttribute('aria-expanded', String(open));
-  if (open) el('filterType').focus();
-}
-
-function setupFilterPanel() {
-  loadSavedFilters();
-  el('filterType').value = filterType;
-  buildFilterRankRows();
-
-  el('filterBtn').addEventListener('click', () => {
-    setFilterPanelOpen(el('filterPanel').classList.contains('hidden'));
-  });
-  el('filterType').addEventListener('change', (e) => {
-    filterType = e.target.value;
-    saveFilters();
-    render();
-  });
-  for (const btn of [el('filterTagModeAny'), el('filterTagModeAll')]) {
-    btn.addEventListener('click', () => {
-      filterTagMode = btn.dataset.mode;
-      saveFilters();
-      render();
-    });
-    btn.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      e.preventDefault();
-      const other = btn.id === 'filterTagModeAny' ? el('filterTagModeAll') : el('filterTagModeAny');
-      other.click();
-      other.focus();
-    });
-  }
-  el('filterResetBtn').addEventListener('click', () => {
-    filterType = '';
-    filterTags = [];
-    filterTagMode = 'any';
-    filterRanks = emptyRankFilters();
-    el('filterType').value = '';
-    buildFilterRankRows();
-    saveFilters();
-    render();
-  });
-  // Close on an outside click or Escape, like any other popover.
-  document.addEventListener('mousedown', (e) => {
-    if (!el('filterPanel').classList.contains('hidden') && !e.target.closest('.filter-wrap')) setFilterPanelOpen(false);
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !el('filterPanel').classList.contains('hidden')) {
-      setFilterPanelOpen(false);
-      el('filterBtn').focus();
-    }
-  });
-}
-
 // Same tier/division ladder as lib/rank.js's rankValue (duplicated here
 // rather than IPC'd over — it's small, pure, and only ever needed
 // client-side for sorting the already-loaded card list).
@@ -522,7 +284,7 @@ function restoreNoteDrafts(drafts) {
   }
 }
 
-function render() {
+export function render() {
   const missing = keyLooksMissing();
   keyWarningEl.classList.toggle('hidden', !missing);
 
@@ -1265,7 +1027,7 @@ function buildInventoryBlock(account) {
   return block;
 }
 
-async function loadChampionCatalog() {
+export async function loadChampionCatalog() {
   try {
     const cat = await window.api.getChampionCatalog();
     if (cat && Array.isArray(cat.champions) && cat.champions.length) {
@@ -1280,15 +1042,15 @@ async function loadChampionCatalog() {
 // Images come from Community Dragon, which is keyed by numeric champion ID —
 // no dependency on the Data Dragon catalog loading or its per-champion "key"
 // string, so pictures still work even when champion *names* don't.
-function champSquareUrl(championId) {
+export function champSquareUrl(championId) {
   return `https://cdn.communitydragon.org/latest/champion/${championId}/square`;
 }
 
-function skinArtUrl(championId, skinNum) {
+export function skinArtUrl(championId, skinNum) {
   return `https://cdn.communitydragon.org/latest/champion/${championId}/tile/skin/${skinNum}`;
 }
 
-function championName(id) {
+export function championName(id) {
   const c = championById.get(id);
   return c ? c.name : null;
 }
@@ -1583,7 +1345,7 @@ let refreshAllInProgress = false;
 // picks this up and does one more full pass — this time with the new key.
 let refreshAllQueued = false;
 
-async function refreshAll() {
+export async function refreshAll() {
   if (refreshAllInProgress) {
     refreshAllQueued = true;
     return;
@@ -2165,7 +1927,7 @@ function renderActiveAccount() {
   }
 }
 
-function jumpToCard(accountId) {
+export function jumpToCard(accountId) {
   const card = cardsEl.querySelector(`[data-id="${CSS.escape(String(accountId))}"]`);
   if (!card) return;
   card.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2406,7 +2168,7 @@ function promptPassphrase({ mode, title, hint }) {
 
 // Shared by local and cloud backups (lib/backup.js) — the button/hint live
 // once, in the Data section, rather than duplicated under each backup type.
-function updateBackupPassphraseUI() {
+export function updateBackupPassphraseUI() {
   const hasPassphrase = !!settings.backupPassphraseSet;
   el('setBackupPassphraseBtn').textContent = hasPassphrase ? '🔑 Change passphrase' : '🔑 Set passphrase';
   el('clearBackupPassphraseBtn').classList.toggle('hidden', !hasPassphrase);
@@ -2419,7 +2181,7 @@ function updateBackupPassphraseUI() {
 // (hint-warn) whether "off" is an intentional choice or a passphrase that
 // hasn't been set yet: either way, the honest answer right now is "no
 // passwords in these backups", and that should never be ambiguous.
-function updateBackupStatusHints() {
+export function updateBackupStatusHints() {
   const hasPassphrase = !!settings.backupPassphraseSet;
 
   // The ✓/⚠ icon and its color come from CSS (.hint-ok/.hint-warn ::before),
@@ -2438,7 +2200,7 @@ function updateBackupStatusHints() {
   cloud.classList.toggle('hint-warn', !cloudOn);
 }
 
-async function setBackupPassphrase() {
+export async function setBackupPassphrase() {
   const value = await promptPassphrase({
     mode: 'set',
     title: settings.backupPassphraseSet ? 'Change backup passphrase' : 'Set a backup passphrase',
@@ -2464,7 +2226,7 @@ async function clearBackupPassphrase() {
   updateBackupPassphraseUI();
 }
 
-function updateCloudBackupUI() {
+export function updateCloudBackupUI() {
   const folder = settings.cloudBackupFolder;
   el('cloudFolderHint').textContent = folder ? `Backing up to: ${folder}` : 'No folder chosen yet.';
 
@@ -2486,7 +2248,7 @@ async function chooseCloudFolder() {
 // Same shape as chooseCloudFolder — an empty localBackupFolder just means
 // "the built-in auto-backups folder", so there's nothing to show/choose
 // differently here besides which path that resolves to.
-function updateLocalFolderUI() {
+export function updateLocalFolderUI() {
   el('localFolderHint').textContent = settings.localBackupFolder
     ? `Backing up to: ${settings.localBackupFolder}`
     : 'Backing up to the built-in folder.';
@@ -2652,7 +2414,7 @@ function updateGoalDivisionField() {
 const MAX_TAG_LENGTH = 24;
 const MAX_TAGS = 12;
 
-function normalizeTagList(input) {
+export function normalizeTagList(input) {
   if (!Array.isArray(input)) return [];
   const out = [];
   const seen = new Set();
@@ -2667,7 +2429,7 @@ function normalizeTagList(input) {
   return out;
 }
 
-function accountTags(account) {
+export function accountTags(account) {
   return Array.isArray(account.tags) ? account.tags.filter((t) => typeof t === 'string') : [];
 }
 
@@ -2681,7 +2443,7 @@ function tagHue(tag) {
 
 // A tag pill. With onClick it's a toggle button (aria-pressed); without, a
 // plain label. textContent only — tags are user text.
-function tagChip(tag, { pressed, onClick } = {}) {
+export function tagChip(tag, { pressed, onClick } = {}) {
   const chip = document.createElement(onClick ? 'button' : 'span');
   chip.className = 'tag-chip';
   chip.style.setProperty('--tag-hue', String(tagHue(tag)));
@@ -2796,76 +2558,6 @@ function playtimeTodayText(account) {
   return `${formatDuration(seconds)} today`;
 }
 
-// --- Appearance ---------------------------------------------------------------
-// Must match ACCENT_COLORS / THEMES in ipc/settingsIpc.js and the
-// :root[data-accent] / [data-theme] blocks in styles.css.
-const ACCENTS = [
-  { key: 'gold', label: 'Gold', color: '#c8aa6e' },
-  { key: 'blue', label: 'Blue', color: '#4fb3e8' },
-  { key: 'purple', label: 'Purple', color: '#b07ce8' },
-  { key: 'green', label: 'Green', color: '#4cc38a' },
-  { key: 'red', label: 'Red', color: '#e8707a' },
-  { key: 'pink', label: 'Pink', color: '#e879b9' },
-];
-const THEME_KEYS = ['dark', 'midnight', 'slate'];
-
-function applyAppearance() {
-  const root = document.documentElement;
-  const accent = ACCENTS.some((a) => a.key === settings.accentColor) ? settings.accentColor : 'gold';
-  const theme = THEME_KEYS.includes(settings.theme) ? settings.theme : 'dark';
-  root.dataset.accent = accent;
-  root.dataset.theme = theme;
-}
-
-function syncAppearancePickers() {
-  const current = settings.accentColor || 'gold';
-  for (const sw of el('accentSwatches').children) {
-    const on = sw.dataset.accent === current;
-    sw.setAttribute('aria-checked', String(on));
-    sw.tabIndex = on ? 0 : -1;
-  }
-  el('fieldTheme').value = THEME_KEYS.includes(settings.theme) ? settings.theme : 'dark';
-}
-
-// Appearance saves the moment it's picked (like Compact view), not on the
-// Settings Save button, so it previews live.
-async function setAppearance(changes) {
-  setSettings({ ...settings, ...changes });
-  applyAppearance();
-  syncAppearancePickers();
-  setSettings(await window.api.saveSettings(changes));
-}
-
-function setupAppearance() {
-  const box = el('accentSwatches');
-  for (const accent of ACCENTS) {
-    const sw = document.createElement('button');
-    sw.type = 'button';
-    sw.className = 'swatch';
-    sw.dataset.accent = accent.key;
-    sw.style.setProperty('--swatch', accent.color);
-    sw.setAttribute('role', 'radio');
-    sw.setAttribute('aria-label', accent.label);
-    sw.title = accent.label;
-    sw.addEventListener('click', () => setAppearance({ accentColor: accent.key }));
-    sw.addEventListener('keydown', (e) => {
-      const keys = ACCENTS.map((a) => a.key);
-      const i = keys.indexOf(accent.key);
-      let next = null;
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = keys[(i + 1) % keys.length];
-      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = keys[(i - 1 + keys.length) % keys.length];
-      if (!next) return;
-      e.preventDefault();
-      setAppearance({ accentColor: next });
-      const target = [...box.children].find((c) => c.dataset.accent === next);
-      if (target) target.focus();
-    });
-    box.appendChild(sw);
-  }
-  el('fieldTheme').addEventListener('change', (e) => setAppearance({ theme: e.target.value }));
-  syncAppearancePickers();
-}
-
 // --- CSV export -----------------------------------------------------------------
 
 async function exportCsv() {
@@ -2875,211 +2567,6 @@ async function exportCsv() {
   } else if (result.error !== 'CANCELED') {
     alert(`Couldn't export the CSV: ${result.error}`);
   }
-}
-
-// --- Find a champion / skin across accounts -----------------------------------
-const FIND_MAX_RESULTS = 50;
-
-function accountDisplayName(account) {
-  return (account.cache && account.cache.ign) || account.riotId || account.label || 'Account';
-}
-
-// Everything any account owns, keyed by champion/skin, with who owns it.
-// Ownership only exists for accounts that have been signed in on this PC
-// (it comes from the League Client), so that's tracked too.
-// An account's champions/skins only count as known once they've actually
-// loaded from the client — a wallet-only read stores empty lists, and
-// treating those as "owns nothing" would make Find answer "not on <account>"
-// for everything.
-function inventoryKnown(inv) {
-  if (!inv) return { champions: false, skins: false };
-  const champIds = Array.isArray(inv.ownedChampionIds) ? inv.ownedChampionIds : [];
-  const skins = Array.isArray(inv.ownedSkins) ? inv.ownedSkins : [];
-  return {
-    champions: inv.championsOwned != null || champIds.length > 0,
-    skins: inv.skinsLoaded === true || skins.length > 0,
-  };
-}
-
-function buildOwnershipIndex() {
-  const items = new Map();
-  const withData = [];
-  const withChampions = [];
-  const withSkins = [];
-  // Owners per item are a Set: a repeated entry in one inventory must not
-  // list the same account twice.
-  const addOwner = (key, make, account) => {
-    if (!items.has(key)) items.set(key, { ...make(), owners: new Set() });
-    items.get(key).owners.add(account);
-  };
-  for (const account of accounts) {
-    const inv = account.inventory;
-    const known = inventoryKnown(inv);
-    if (!known.champions && !known.skins) continue;
-    withData.push(account);
-    if (known.champions) withChampions.push(account);
-    if (known.skins) withSkins.push(account);
-    for (const id of known.champions ? inv.ownedChampionIds || [] : []) {
-      addOwner(`c:${id}`, () => ({ kind: 'champion', name: championName(id) || `Champion ${id}`, sub: 'Champion', img: champSquareUrl(id) }), account);
-    }
-    for (const skin of known.skins ? inv.ownedSkins || [] : []) {
-      if (!skin || skin.id == null) continue;
-      addOwner(`s:${skin.id}`, () => {
-        const championId = skin.championId != null ? skin.championId : Math.floor(skin.id / 1000);
-        const champ = championName(championId);
-        return {
-          kind: 'skin',
-          name: skin.name || (champ ? `${champ} skin` : `Skin ${skin.id}`),
-          sub: champ ? `${champ} skin` : 'Skin',
-          champ: champ || '',
-          img: championId > 0 && championId < 3000 ? skinArtUrl(championId, skin.id % 1000) : null,
-        };
-      }, account);
-    }
-  }
-  return {
-    items: [...items.values()].map((it) => ({ ...it, owners: [...it.owners] })),
-    withData,
-    withChampions,
-    withSkins,
-  };
-}
-
-// Owner chip → that account's card. If the card is hidden by the search box
-// or filters, say so and offer to clear them, rather than closing the dialog
-// and silently doing nothing.
-function goToAccountFromFind(account) {
-  const selector = `[data-id="${CSS.escape(String(account.id))}"]`;
-  if (cardsEl.querySelector(selector)) {
-    el('findModal').classList.add('hidden');
-    jumpToCard(account.id);
-    return;
-  }
-  const hint = el('findCoverage');
-  hint.textContent = `${accountDisplayName(account)} is hidden by your search or filters. `;
-  const reveal = document.createElement('button');
-  reveal.type = 'button';
-  reveal.className = 'btn btn-ghost btn-small';
-  reveal.textContent = 'Clear them and go there';
-  reveal.addEventListener('click', () => {
-    clearSearchAndFilters();
-    el('findModal').classList.add('hidden');
-    jumpToCard(account.id);
-  });
-  hint.appendChild(reveal);
-  reveal.focus();
-}
-
-function clearSearchAndFilters() {
-  searchText = '';
-  el('searchInput').value = '';
-  el('searchClearBtn').classList.add('hidden');
-  filterType = '';
-  filterTags = [];
-  filterTagMode = 'any';
-  filterRanks = emptyRankFilters();
-  el('filterType').value = '';
-  buildFilterRankRows();
-  saveFilters();
-  render();
-}
-
-let findIndex = null;
-
-async function openFindModal() {
-  if (!championById.size) await loadChampionCatalog();
-  findIndex = buildOwnershipIndex();
-  const total = accounts.length;
-  const have = findIndex.withData.length;
-  el('findCoverage').textContent = have === total
-    ? `Searching all ${total} account${total === 1 ? '' : 's'}.`
-    : `Searching ${have} of ${total} accounts — the others' champions and skins load once you sign into them on this PC.`;
-  el('findInput').value = '';
-  el('findModal').classList.remove('hidden');
-  renderFindResults('');
-  el('findInput').focus();
-}
-
-function findMatches(query) {
-  const q = query.trim().toLowerCase();
-  if (!q || !findIndex) return [];
-  return findIndex.items
-    .filter((it) => it.name.toLowerCase().includes(q) || (it.champ && it.champ.toLowerCase().includes(q)))
-    .sort((a, b) =>
-      (a.kind === b.kind ? 0 : a.kind === 'champion' ? -1 : 1)
-      || (a.champ || a.name).localeCompare(b.champ || b.name)
-      || a.name.localeCompare(b.name));
-}
-
-function renderFindResults(query) {
-  const box = el('findResults');
-  box.innerHTML = '';
-  const note = (text) => {
-    const div = document.createElement('div');
-    div.className = 'find-empty';
-    div.textContent = text;
-    box.appendChild(div);
-  };
-  if (!findIndex || !findIndex.withData.length) {
-    note('No collection data yet — sign into an account in the League Client on this PC and its champions and skins appear here.');
-    return;
-  }
-  if (!query.trim()) {
-    note('Type a champion or skin name.');
-    return;
-  }
-  const matches = findMatches(query);
-  if (!matches.length) {
-    note('None of your accounts own anything matching that.');
-    return;
-  }
-  for (const it of matches.slice(0, FIND_MAX_RESULTS)) {
-    const row = document.createElement('div');
-    row.className = `find-item${it.kind === 'skin' ? ' skin' : ''}`;
-    if (it.img) {
-      const img = document.createElement('img');
-      img.alt = '';
-      img.loading = 'lazy';
-      img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
-      img.src = it.img;
-      row.appendChild(img);
-    }
-    const info = document.createElement('div');
-    info.className = 'find-info';
-    const name = document.createElement('span');
-    name.className = 'find-name';
-    name.textContent = it.name;
-    const sub = document.createElement('span');
-    sub.className = 'find-sub';
-    sub.textContent = it.sub;
-    const owners = document.createElement('div');
-    owners.className = 'find-owners';
-    for (const account of it.owners) {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'find-owner';
-      chip.textContent = accountDisplayName(account);
-      chip.title = 'Go to this account';
-      chip.addEventListener('click', () => goToAccountFromFind(account));
-      owners.appendChild(chip);
-    }
-    // Only accounts whose champions (or skins) are actually known can be
-    // said not to own this.
-    const knownForKind = it.kind === 'skin' ? findIndex.withSkins : findIndex.withChampions;
-    const missing = knownForKind.filter((a) => !it.owners.includes(a));
-    if (missing.length) {
-      const m = document.createElement('span');
-      m.className = 'find-missing';
-      m.textContent = missing.length <= 3
-        ? `not on ${missing.map(accountDisplayName).join(', ')}`
-        : `not on ${missing.length} other accounts`;
-      owners.appendChild(m);
-    }
-    info.append(name, sub, owners);
-    row.appendChild(info);
-    box.appendChild(row);
-  }
-  if (matches.length > FIND_MAX_RESULTS) note(`Showing the first ${FIND_MAX_RESULTS} of ${matches.length} — type more to narrow it down.`);
 }
 
 // --- Game details popup ----------------------------------------------------
@@ -3652,120 +3139,6 @@ async function saveAccountModal() {
   refreshOne(targetId);
 }
 
-function openSettings() {
-  // Write-only: the saved key is never shown, just recognisable by its end.
-  el('fieldApiKey').value = '';
-  el('fieldApiKey').placeholder = settings.apiKeySet
-    ? `Key saved (ends …${settings.apiKeyHint}) — paste a new one to replace it`
-    : 'RGAPI-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx';
-  el('fieldDefaultRegion').value = settings.defaultRegion || 'oce';
-  el('fieldLaunchOnStartup').checked = !!settings.launchOnStartup;
-  el('fieldAutoUpdate').checked = settings.autoUpdateCheck !== false;
-  el('fieldCloseToTray').checked = !!settings.closeToTray;
-  syncAppearancePickers();
-  el('fieldLocalIncludePasswords').checked = !!settings.localBackupIncludePasswords;
-  el('fieldCloudBackupEnabled').checked = !!settings.cloudBackupEnabled;
-  el('fieldCloudIncludePasswords').checked = !!settings.cloudBackupIncludePasswords;
-  updateBackupPassphraseUI();
-  updateLocalFolderUI();
-  updateCloudBackupUI();
-  el('settingsVersion').textContent = appVersion ? `Version ${appVersion} · ` : '';
-  el('updateCheckResult').textContent = '';
-  el('settingsModal').classList.remove('hidden');
-  el('fieldApiKey').focus();
-}
-
-function closeSettings() {
-  el('settingsModal').classList.add('hidden');
-}
-
-// Cloud backup's enable toggle and "include passwords" toggle persist the
-// instant they're changed, same as the folder picker and passphrase buttons
-// next to them — NOT deferred to the modal's Save button like apiKey/region
-// below. They used to be deferred, which meant clicking "Back up now" (a
-// separate, immediate action) right after ticking one of these but before
-// hitting Save would silently run against whatever was still on disk — e.g.
-// "include passwords" reads as off, no error, no warning, just a backup that
-// quietly has no passwords in it. Immediate persistence makes every control
-// in this section behave the same way: what you see checked is what's saved.
-async function toggleCloudBackupEnabled(checked) {
-  if (checked && !settings.cloudBackupFolder) {
-    alert('Choose a cloud backup folder first.');
-    el('fieldCloudBackupEnabled').checked = false;
-    return;
-  }
-  setSettings(await window.api.saveSettings({ cloudBackupEnabled: checked }));
-  updateCloudBackupUI();
-}
-
-// Local and cloud "include passwords" toggles both gate on the same shared
-// passphrase (see updateBackupPassphraseUI) — ticking either one prompts to
-// set it if it isn't already, same immediate-persist reasoning as above.
-async function toggleLocalIncludePasswords(checked) {
-  if (checked && !settings.backupPassphraseSet) {
-    await setBackupPassphrase();
-    if (!settings.backupPassphraseSet) {
-      el('fieldLocalIncludePasswords').checked = false;
-      return;
-    }
-  }
-  setSettings(await window.api.saveSettings({ localBackupIncludePasswords: checked }));
-  updateBackupStatusHints();
-}
-
-async function toggleCloudIncludePasswords(checked) {
-  if (checked && !settings.backupPassphraseSet) {
-    await setBackupPassphrase();
-    if (!settings.backupPassphraseSet) {
-      el('fieldCloudIncludePasswords').checked = false;
-      return; // passphrase setup was cancelled/failed — leave the setting off
-    }
-  }
-  setSettings(await window.api.saveSettings({ cloudBackupIncludePasswords: checked }));
-  updateCloudBackupUI();
-  updateBackupStatusHints();
-}
-
-async function saveSettings() {
-  const apiKey = el('fieldApiKey').value.trim();
-  const defaultRegion = el('fieldDefaultRegion').value;
-  const launchOnStartup = el('fieldLaunchOnStartup').checked;
-  const autoUpdateCheck = el('fieldAutoUpdate').checked;
-  // An empty field means "keep the saved key" (it's never pre-filled).
-  const keyChanged = apiKey !== '';
-  const closeToTray = el('fieldCloseToTray').checked;
-  const changes = { defaultRegion, launchOnStartup, autoUpdateCheck, closeToTray };
-  if (keyChanged) changes.apiKey = apiKey;
-
-  setSettings(await window.api.saveSettings(changes));
-  closeSettings();
-
-  if (keyChanged && apiKey) {
-    // A brand-new key: drop every stale "key expired" error left over from the
-    // old one straight away so the banner and cards stop claiming the key is
-    // dead the moment a fresh one goes in.
-    keyKnownGood = false;
-    for (const account of accounts) {
-      if (account._error === 'EXPIRED_KEY' || account._error === 'NO_KEY') account._error = null;
-    }
-    render();
-
-    // Best-effort fast path only: confirm a good key quickly so the banner
-    // can drop before any per-account refresh even starts. A negative result
-    // here is NOT proof the key is dead — confirmed live that Riot's edge can
-    // flat-out 401 a freshly (re)issued key for a stretch and then accept the
-    // exact same key moments later with nothing else changed — so this must
-    // never short-circuit the real refresh below. refreshAll()'s actual
-    // per-account fetches are the source of truth and will set keyKnownGood
-    // themselves the moment one succeeds; this just tries to beat them to it.
-    const check = await window.api.validateApiKey();
-    if (check.ok) keyKnownGood = true;
-  }
-
-  render();
-  refreshAll();
-}
-
 // ---------------------------------------------------------------------------
 // Events
 // ---------------------------------------------------------------------------
@@ -3815,13 +3188,13 @@ function wireEvents() {
   });
 
   el('searchInput').addEventListener('input', (e) => {
-    searchText = e.target.value.trim().toLowerCase();
+    setSearchText(e.target.value.trim().toLowerCase());
     el('searchClearBtn').classList.toggle('hidden', !e.target.value);
     render();
   });
   el('searchClearBtn').addEventListener('click', () => {
     el('searchInput').value = '';
-    searchText = '';
+    setSearchText('');
     el('searchClearBtn').classList.add('hidden');
     el('searchInput').focus();
     render();
