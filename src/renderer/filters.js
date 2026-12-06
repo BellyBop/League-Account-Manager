@@ -65,13 +65,13 @@ export function activeFilterCount() {
 }
 
 export function matchesFilters(account) {
-  if (filterType && account.label !== filterType) return false;
+  if (filterType && account.accountType !== filterType) return false;
   if (!matchesRankFilters(account)) return false;
   if (!matchesTagFilter(account)) return false;
   if (!searchText) return true;
   const region = (regions[account.region] && regions[account.region].label) || account.region || '';
   const haystack = [
-    account.label,
+    account.accountType,
     account.riotId,
     account.email,
     account.loginUsername,

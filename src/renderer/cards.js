@@ -110,11 +110,11 @@ export function buildCard(account) {
 
   const data = account.cache;
 
-  // ---- Head: profile icon, label, IGN, actions ----
+  // ---- Head: profile icon, Account Type, IGN, actions ----
   const head = document.createElement('div');
   head.className = 'card-head';
 
-  // Dragging only makes sense in manual order — with a rank/label sort
+  // Dragging only makes sense in manual order — with a rank/Account Type sort
   // active, render() would just re-sort the drop right back where it was,
   // which looks like the drag silently failed rather than explaining why.
   const manualOrder = sortBy === '';
@@ -155,7 +155,7 @@ export function buildCard(account) {
   const identity = document.createElement('div');
   identity.className = 'card-identity';
   identity.innerHTML = `
-    ${account.label ? `<span class="card-label">${escapeHtml(account.label)}</span><br>` : ''}
+    ${account.accountType ? `<span class="card-label">${escapeHtml(account.accountType)}</span><br>` : ''}
     <div class="card-ign" title="Click to copy Riot ID">${ignHtml(account, data)}</div>
     <div class="card-sub">${subLine(account, data)}</div>
     ${metaLine(account)}

@@ -177,7 +177,7 @@ function registerLeagueClientIpc() {
       summonerLevel: summoner.summonerLevel,
       profileIcon,
       matchedAccountId: matched ? matched.id : null,
-      matchedLabel: matched ? matched.label : null,
+      matchedAccountType: matched ? matched.accountType : null,
       inventory,
       standing: standingInfo ? standingInfo.standing : null,
       standingAccountId: standingInfo ? standingInfo.accountId : null,

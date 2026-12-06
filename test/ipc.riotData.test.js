@@ -70,7 +70,7 @@ describe('riot-data IPC', () => {
 
   function seed(extra = {}) {
     store.saveSettings({ ...store.getSettings(), apiKey: 'RGAPI-k' });
-    store.saveAccounts([{ id: 'a1', label: 'Main', riotId: 'A#1', region: 'oce', notes: 'original', cache: null, ...extra }]);
+    store.saveAccounts([{ id: 'a1', accountType: 'Main', riotId: 'A#1', region: 'oce', notes: 'original', cache: null, ...extra }]);
   }
 
   test('riot:fetch', async (t) => {
@@ -196,6 +196,15 @@ describe('riot-data IPC', () => {
       const [saved] = store.getAccounts();
       assert.equal(saved.lpLog.length, 1);
       assert.equal(saved.netLpToday.flex.total, 18);
+    });
+
+    await t.test('reports the matched account\'s Account Type', async (t) => {
+      reset(t);
+      seed({ accountType: 'Main', cache: { puuid: 'p1' } });
+      lcuFake.next = { signedIn: true, puuid: 'p1', gameName: 'A', tagLine: '1', gameJustEnded: false, lpDelta: null };
+      const res = await invoke(ch.LEAGUE_CLIENT_STATUS);
+      assert.equal(res.matchedAccountType, 'Main');
+      assert.ok(!('matchedLabel' in res));
     });
 
     await t.test('falls back to a case-insensitive Riot ID match when there is no cached puuid', async (t) => {
@@ -555,7 +564,7 @@ describe('riot-data IPC: dated sessionLP and leagueClient:status edge cases', ()
   const game = (id, queueId, win) => ({ matchId: `OC1_${id}`, queueId, win, remake: false, gameEndTimestamp: NOW - HOUR });
   function seed(accounts) {
     store.saveSettings({ ...store.getSettings(), apiKey: 'RGAPI-k' });
-    store.saveAccounts(accounts.map((extra, i) => ({ id: `a${i + 1}`, label: 'L', riotId: `A${i + 1}#1`, region: 'oce', cache: null, ...extra })));
+    store.saveAccounts(accounts.map((extra, i) => ({ id: `a${i + 1}`, accountType: 'L', riotId: `A${i + 1}#1`, region: 'oce', cache: null, ...extra })));
   }
   const status = (puuid, inventory) => ({ signedIn: true, puuid, gameName: 'A', tagLine: '1', gameJustEnded: false, lpDelta: null, inventory });
 

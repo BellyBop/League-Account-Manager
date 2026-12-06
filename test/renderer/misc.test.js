@@ -183,7 +183,7 @@ test('N10: init() with an unreadable account list', async (t) => {
     { todo: 'BUG (Low): saveAccountModal has no try/catch — window.api.addAccount rejects (ACCOUNTS_UNREADABLE), the promise rejection is unhandled, the modal just stays open with no message. Nothing is overwritten (main refuses), so it is UX only' },
     async () => {
       R.byId('fieldRiotId').value = 'New#1';
-      R.byId('fieldLabel').value = 'Smurf';
+      R.byId('fieldAccountType').value = 'Smurf';
       R.run('editingId = null');
       await R.saveAccountModal().catch(() => {});
       assert.ok(R.alerts.length > 0, 'some feedback is shown');
@@ -355,7 +355,7 @@ test('tags: Enter inside the account modal does not close or submit it (global h
 test('tray status push', async (t) => {
   const sent = [];
   const R = loadRenderer({ setTrayStatus: async (s) => { sent.push(s); return true; } });
-  const card = (extra) => ({ id: 'a', label: 'Main', riotId: 'A#1', ...extra });
+  const card = (extra) => ({ id: 'a', accountType: 'Main', riotId: 'A#1', ...extra });
 
   await t.test('signed out, then signed in on a tracked account, sends only real changes', () => {
     R.run('activeAccountStatus = { signedIn: false }; pushTrayStatus()');
@@ -363,18 +363,18 @@ test('tray status push', async (t) => {
     R.run('pushTrayStatus()');
     assert.equal(sent.length, 0, 'deduplicated');
     R.run(`accounts = [${JSON.stringify(card({ sessionLP: { solo: { wins: 2, losses: 1 } }, netLpToday: { solo: { total: 18, gamesCounted: 3 } } }))}];
-      activeAccountStatus = { signedIn: true, ign: 'A#1', matchedLabel: 'Main', matchedAccountId: 'a' }; pushTrayStatus()`);
+      activeAccountStatus = { signedIn: true, ign: 'A#1', matchedAccountType: 'Main', matchedAccountId: 'a' }; pushTrayStatus()`);
     assert.deepEqual({ ...sent.pop() }, { signedIn: 'A#1 (Main)', today: '2W 1L · +18 LP' });
   });
 
   await t.test('a signed-in account that is not tracked shows its IGN and no day', () => {
-    R.run("activeAccountStatus = { signedIn: true, ign: 'Other#9', matchedLabel: null, matchedAccountId: null }; pushTrayStatus()");
+    R.run("activeAccountStatus = { signedIn: true, ign: 'Other#9', matchedAccountType: null, matchedAccountId: null }; pushTrayStatus()");
     assert.deepEqual({ ...sent.pop() }, { signedIn: 'Other#9', today: null });
   });
 
   await t.test('render() after a refresh that changes the day pushes the new numbers', () => {
     R.run(`accounts = [${JSON.stringify(card({ sessionLP: { solo: { wins: 2, losses: 1 } } }))}];
-      activeAccountStatus = { signedIn: true, ign: 'A#1', matchedLabel: 'Main', matchedAccountId: 'a' }; render()`);
+      activeAccountStatus = { signedIn: true, ign: 'A#1', matchedAccountType: 'Main', matchedAccountId: 'a' }; render()`);
     sent.length = 0;
     R.run('accounts[0].sessionLP = { solo: { wins: 3, losses: 1 } }; render()');
     assert.deepEqual({ ...sent.pop() }, { signedIn: 'A#1 (Main)', today: '3W 1L' });

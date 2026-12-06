@@ -321,8 +321,8 @@ test('N42 re-check: the midnight net-LP reset', async (t) => {
 
   await t.test("yesterday's in-memory net LP is cleared at the timer on every account (no key)", () => {
     R.run(`settings = { apiKeySet: false, apiKeyFormatOk: false };
-      accounts = [{ id: 'a', label: 'A', riotId: 'A#1', netLpToday: { solo: { total: 40, gamesCounted: 3 } } },
-                  { id: 'b', label: 'B', riotId: 'B#1', netLpToday: { flex: { total: -8, gamesCounted: 1 } } }]`);
+      accounts = [{ id: 'a', accountType: 'A', riotId: 'A#1', netLpToday: { solo: { total: 40, gamesCounted: 3 } } },
+                  { id: 'b', accountType: 'B', riotId: 'B#1', netLpToday: { flex: { total: -8, gamesCounted: 1 } } }]`);
     R.scheduleMidnightRefresh();
     timers[timers.length - 1].fn();
     assert.equal(lpOf('a'), 'null');
@@ -332,7 +332,7 @@ test('N42 re-check: the midnight net-LP reset', async (t) => {
 
   await t.test("with a key, the midnight refreshAll puts main's recomputed value back", async () => {
     R.run(`settings = { apiKeySet: true, apiKeyFormatOk: true, fivesQueueIds: [] };
-      accounts = [{ id: 'a', label: 'A', riotId: 'A#1', region: 'oce', netLpToday: { solo: { total: 40, gamesCounted: 3 } } }]`);
+      accounts = [{ id: 'a', accountType: 'A', riotId: 'A#1', region: 'oce', netLpToday: { solo: { total: 40, gamesCounted: 3 } } }]`);
     R.scheduleMidnightRefresh();
     timers[timers.length - 1].fn();
     for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
@@ -346,7 +346,7 @@ test('N42 re-check: the midnight net-LP reset', async (t) => {
     () => {
       R.run(`settings = { apiKeySet: false, apiKeyFormatOk: false };
         // as left by refreshActiveAccount's getAccounts() after a capture at 00:00:03
-        accounts = [{ id: 'a', label: 'A', riotId: 'A#1', netLpToday: { solo: { total: 21, gamesCounted: 1 } } }]`);
+        accounts = [{ id: 'a', accountType: 'A', riotId: 'A#1', netLpToday: { solo: { total: 21, gamesCounted: 1 } } }]`);
       R.scheduleMidnightRefresh();
       timers[timers.length - 1].fn();
       assert.equal(R.trayTodayText(R.run('accounts[0]')), '+21 LP');

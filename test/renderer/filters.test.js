@@ -10,7 +10,7 @@ const { rankValue } = require('../../lib/rank');
 
 const R = loadRenderer();
 
-const acct = (cache, extra = {}) => ({ id: Math.random().toString(36), label: 'Main', cache, ...extra });
+const acct = (cache, extra = {}) => ({ id: Math.random().toString(36), accountType: 'Main', cache, ...extra });
 
 const rk = (tier, rank, lp) => ({ tier, rank, lp, wins: 1, losses: 1 });
 
@@ -77,7 +77,7 @@ test('rank range filters', async (t) => {
     assert.doesNotThrow(() => R.loadSavedFilters());
   });
 
-  await t.test('search matches label/IGN/notes case-insensitively (caller lower-cases the query)', () => {
+  await t.test('search matches Account Type/IGN/notes case-insensitively (caller lower-cases the query)', () => {
     R.run("searchText = 'duo partner'");
     assert.equal(R.matchesFilters(acct(null, { notes: 'My DUO Partner' })), true);
     assert.equal(R.matchesFilters(acct(null, { notes: 'nothing' })), false);
@@ -86,7 +86,7 @@ test('rank range filters', async (t) => {
 
 test('custom tags', async (t) => {
   t.afterEach(() => R.run("filterTags = []; filterTagMode = 'any'; searchText = ''; accounts = []"));
-  const tagged = (...tags) => ({ id: tags.join('-') || 'none', label: 'Smurf', tags });
+  const tagged = (...tags) => ({ id: tags.join('-') || 'none', accountType: 'Smurf', tags });
 
   await t.test('normalizeTagList matches lib/tags.js normalizeTags', () => {
     const { normalizeTags } = require('../../lib/tags');
@@ -195,7 +195,7 @@ test('tags: filter panel row, stale filter tags and the Any/All radiogroup', asy
   });
 
   await t.test('a card tag chip toggles the filter without bubbling to the card', () => {
-    const acc = { id: 'a', label: 'Smurf', riotId: 'A#1', region: 'oce', tags: ['Duo'] };
+    const acc = { id: 'a', accountType: 'Smurf', riotId: 'A#1', region: 'oce', tags: ['Duo'] };
     R.run('accounts = []');
     R.run('accounts').push(acc);
     const card = R.buildCard(acc);

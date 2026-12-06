@@ -240,8 +240,8 @@ function compareBySort(a, b) {
     case 'flex-asc': return rankSortValue(a, 'flex') - rankSortValue(b, 'flex');
     case 'fives-desc': return rankSortValue(b, 'fives') - rankSortValue(a, 'fives');
     case 'fives-asc': return rankSortValue(a, 'fives') - rankSortValue(b, 'fives');
-    case 'label-asc': return (a.label || '').localeCompare(b.label || '');
-    case 'label-desc': return (b.label || '').localeCompare(a.label || '');
+    case 'accountType-asc': return (a.accountType || '').localeCompare(b.accountType || '');
+    case 'accountType-desc': return (b.accountType || '').localeCompare(a.accountType || '');
     default: return 0; // manual order — stable sort leaves drag-order untouched
   }
 }
@@ -369,7 +369,7 @@ function collectionItemsFor(account, kind) {
 
 export async function openCollectionModal(account, kind) {
   if (!championById.size) await loadChampionCatalog(); // retry if the launch load failed
-  const ign = (account.cache && account.cache.ign) || account.riotId || account.label || 'account';
+  const ign = (account.cache && account.cache.ign) || account.riotId || account.accountType || 'account';
   const items = collectionItemsFor(account, kind)
     .sort((a, b) => (a.sub || a.name).localeCompare(b.sub || b.name) || a.name.localeCompare(b.name));
 
@@ -783,7 +783,7 @@ function pushTrayStatus() {
   let signedIn = null;
   let today = null;
   if (status && status.signedIn) {
-    signedIn = status.matchedLabel ? `${status.ign} (${status.matchedLabel})` : status.ign;
+    signedIn = status.matchedAccountType ? `${status.ign} (${status.matchedAccountType})` : status.ign;
     const account = status.matchedAccountId && accounts.find((a) => a.id === status.matchedAccountId);
     if (account) today = trayTodayText(account);
   }
@@ -841,7 +841,7 @@ function renderActiveAccount() {
   if (status.profileIcon) icon.src = status.profileIcon;
   el('activeAccountSignOutBtn').classList.remove('hidden');
 
-  nameEl.textContent = status.matchedLabel ? `${status.ign} — ${status.matchedLabel}` : `${status.ign} (not tracked)`;
+  nameEl.textContent = status.matchedAccountType ? `${status.ign} — ${status.matchedAccountType}` : `${status.ign} (not tracked)`;
 
   if (status.matchedAccountId) {
     widget.classList.add('clickable');
@@ -1271,7 +1271,7 @@ export async function deleteAccount(id) {
   }, UNDO_WINDOW_MS);
   pendingUndo = { account, index, timeoutId };
 
-  const name = account.label || account.riotId || 'Account';
+  const name = account.accountType || account.riotId || 'Account';
   el('undoToastText').textContent = `${name} deleted.`;
   el('undoToast').classList.remove('hidden');
 }
@@ -1305,7 +1305,7 @@ export function openAccountModal(id) {
 
   if (isEdit) {
     const a = accounts.find((x) => x.id === id);
-    el('fieldLabel').value = a.label || 'Smurf';
+    el('fieldAccountType').value = a.accountType || 'Smurf';
     el('fieldRiotId').value = a.riotId || '';
     el('fieldRegion').value = a.region || settings.defaultRegion;
     el('fieldEmail').value = a.email || '';
@@ -1316,7 +1316,7 @@ export function openAccountModal(id) {
     setModalTags(accountTags(a));
     el('fieldRemovePasswordRow').classList.toggle('hidden', !a.hasPassword);
   } else {
-    el('fieldLabel').value = 'Smurf';
+    el('fieldAccountType').value = 'Smurf';
     el('fieldRiotId').value = '';
     el('fieldRegion').value = settings.defaultRegion || 'oce';
     el('fieldEmail').value = '';
@@ -1329,7 +1329,7 @@ export function openAccountModal(id) {
   }
   updateGoalDivisionField();
   el('accountModal').classList.remove('hidden');
-  el('fieldLabel').focus();
+  el('fieldAccountType').focus();
 }
 
 export const APEX_TIERS = ['MASTER', 'GRANDMASTER', 'CHALLENGER'];
@@ -1565,7 +1565,7 @@ function findDuplicateAccount(riotId, excludeId) {
 }
 
 async function saveAccountModal() {
-  const label = el('fieldLabel').value.trim() || 'Smurf';
+  const accountType = el('fieldAccountType').value.trim() || 'Smurf';
   const riotId = el('fieldRiotId').value.trim();
   const region = el('fieldRegion').value;
   const email = el('fieldEmail').value.trim();
@@ -1585,15 +1585,15 @@ async function saveAccountModal() {
 
   const dup = findDuplicateAccount(riotId, editingId);
   if (dup) {
-    const dupLabel = dup.label || 'an existing account';
-    if (!confirm(`"${riotId}" is already tracked (labeled "${dupLabel}"). Add it again anyway?`)) return;
+    const dupType = dup.accountType || 'an existing account';
+    if (!confirm(`"${riotId}" is already tracked (Account Type "${dupType}"). Add it again anyway?`)) return;
   }
 
   let targetId = editingId;
   if (editingId) {
-    await window.api.updateAccount(editingId, { label, riotId, region, email, loginUsername, notes, tags });
+    await window.api.updateAccount(editingId, { accountType, riotId, region, email, loginUsername, notes, tags });
   } else {
-    setAccounts(await window.api.addAccount({ label, riotId, region, email, loginUsername, notes, tags }));
+    setAccounts(await window.api.addAccount({ accountType, riotId, region, email, loginUsername, notes, tags }));
     targetId = accounts[accounts.length - 1].id;
   }
 

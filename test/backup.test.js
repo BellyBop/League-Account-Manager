@@ -34,8 +34,8 @@ describe('backup: local and cloud backup / restore', () => {
 
   function seedAccounts() {
     store.saveAccounts([
-      { id: 'a', label: 'Main', riotId: 'A#1', region: 'oce', notes: 'n', cache: { puuid: 'p' }, inventory: { blueEssence: 5 }, encryptedPassword: encryptPassword('pw-a'), lpLog: [] },
-      { id: 'b', label: 'Smurf', riotId: 'B#2', region: 'na', cache: null },
+      { id: 'a', accountType: 'Main', riotId: 'A#1', region: 'oce', notes: 'n', cache: { puuid: 'p' }, inventory: { blueEssence: 5 }, encryptedPassword: encryptPassword('pw-a'), lpLog: [] },
+      { id: 'b', accountType: 'Smurf', riotId: 'B#2', region: 'na', cache: null },
     ]);
   }
 
@@ -67,7 +67,7 @@ describe('backup: local and cloud backup / restore', () => {
     });
 
     await t.test('passwordsIncluded is false when no account has a password, even with a passphrase', () => {
-      store.saveAccounts([{ id: 'x', label: 'L' }]);
+      store.saveAccounts([{ id: 'x', accountType: 'L' }]);
       assert.equal(backup.buildBackupPayload(PASS).passwordsIncluded, false);
     });
 
@@ -135,7 +135,7 @@ describe('backup: local and cloud backup / restore', () => {
   test('normalizeRestoredAccounts', async (t) => {
     await t.test('fills defaults and never restores cache', () => {
       const [a] = backup.normalizeRestoredAccounts([{ cache: { puuid: 'x' }, encryptedPassword: 'foreign-machine-blob' }]);
-      assert.equal(a.label, 'Smurf');
+      assert.equal(a.accountType, 'Smurf');
       assert.equal(a.region, 'oce');
       assert.equal(a.cache, null);
       assert.equal(typeof a.id, 'string');
@@ -143,11 +143,11 @@ describe('backup: local and cloud backup / restore', () => {
     });
 
     await t.test('keeps the fields users care about', () => {
-      const [a] = backup.normalizeRestoredAccounts([{ id: 'k', label: 'Main', riotId: 'X#1', region: 'euw', notes: 'hi', favorite: true, goal: { tier: 'GOLD', setAt: 5 } }]);
+      const [a] = backup.normalizeRestoredAccounts([{ id: 'k', accountType: 'Main', riotId: 'X#1', region: 'euw', notes: 'hi', favorite: true, goal: { tier: 'GOLD', setAt: 5 } }]);
       assert.deepEqual(
-        { id: a.id, label: a.label, riotId: a.riotId, region: a.region, notes: a.notes, favorite: a.favorite, goal: a.goal },
+        { id: a.id, accountType: a.accountType, riotId: a.riotId, region: a.region, notes: a.notes, favorite: a.favorite, goal: a.goal },
         // A goal with no division gets the default (IV), as setAccountGoal would.
-        { id: 'k', label: 'Main', riotId: 'X#1', region: 'euw', notes: 'hi', favorite: true, goal: { tier: 'GOLD', rank: 'IV', setAt: 5 } }
+        { id: 'k', accountType: 'Main', riotId: 'X#1', region: 'euw', notes: 'hi', favorite: true, goal: { tier: 'GOLD', rank: 'IV', setAt: 5 } }
       );
     });
 

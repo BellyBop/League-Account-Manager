@@ -17,7 +17,7 @@ const UNDO_DELETE_WINDOW_MS = 60 * 1000;
 // through accounts:add / accounts:update, and only as the right type.
 // Everything else on an account (cache, encryptedPassword, lpLog, id, ...)
 // is owned by the main process and changed only through its own handler.
-const EDITABLE_STRING_FIELDS = ['label', 'riotId', 'email', 'loginUsername', 'notes'];
+const EDITABLE_STRING_FIELDS = ['accountType', 'riotId', 'email', 'loginUsername', 'notes'];
 const MAX_FIELD_LENGTH = { notes: 20000, default: 200 };
 
 function cleanAccountChanges(changes) {
@@ -71,7 +71,7 @@ function registerAccountsIpc() {
     const fields = cleanAccountChanges(account);
     accounts.push({
       id,
-      label: fields.label || 'Smurf',
+      accountType: fields.accountType || 'Smurf',
       riotId: fields.riotId || '',
       region: fields.region || getSettings().defaultRegion || 'oce',
       email: fields.email || '',

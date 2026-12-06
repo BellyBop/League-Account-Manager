@@ -28,7 +28,7 @@ test('timeAgo', () => {
 });
 
 test('HTML injection surfaces', async (t) => {
-  await t.test('user-controlled label / notes / login are escaped in the card identity', () => {
+  await t.test('user-controlled Account Type / notes / login are escaped in the card identity', () => {
     const html = R.metaLine({ loginUsername: '<b>x</b>', email: '"><img>' });
     assert.ok(!html.includes('<b>') && !html.includes('<img>'));
     assert.ok(!R.ignHtml({ riotId: '<i>a</i>#<u>b</u>' }, null).includes('<i>'));
@@ -78,7 +78,7 @@ test('N2/N7: a restored account (sessionLP/goalProgress/todayMatches null) rende
   const R = loadRenderer();
   R.run("settings = { apiKeySet: true, apiKeyFormatOk: true }");
   const restored = {
-    id: 'r1', label: 'Smurf', riotId: 'R#1', region: 'oce', notes: '', tags: ['<b>x</b>'],
+    id: 'r1', accountType: 'Smurf', riotId: 'R#1', region: 'oce', notes: '', tags: ['<b>x</b>'],
     sessionLP: null, todayMatches: null, goal: { tier: 'GOLD', rank: 'I', setAt: 1 }, goalProgress: null,
     lpLog: [], lastLpDelta: { queue: 'solo', promoted: false, demoted: false, remake: false, lpChange: null, pre: null, post: null, capturedAt: 0, gameId: null },
     cache: null,
@@ -100,7 +100,7 @@ test('N14: refreshOne picks up fivesQueueIds and playtimeToday from the result',
     fetchAccountData: async () => ({ ok: true, data: { ign: 'A#1' }, sessionLP: null, goalProgress: null, netLpToday: null,
       playtimeToday: { date: '2026-01-01', seconds: 60 }, fivesQueueIds: [3140] }),
   });
-  R.run("settings = { apiKeySet: true, apiKeyFormatOk: true, fivesQueueIds: [] }; accounts = [{ id: 'a', label: 'Main', riotId: 'A#1', region: 'oce' }]");
+  R.run("settings = { apiKeySet: true, apiKeyFormatOk: true, fivesQueueIds: [] }; accounts = [{ id: 'a', accountType: 'Main', riotId: 'A#1', region: 'oce' }]");
   await R.refreshOne('a');
   assert.deepEqual([...R.run('settings.fivesQueueIds')], [3140]);
   assert.deepEqual({ ...R.run('accounts[0].playtimeToday') }, { date: '2026-01-01', seconds: 60 });

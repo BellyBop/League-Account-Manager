@@ -65,7 +65,7 @@ describe('features: CSV export, playtime, tray status', () => {
   test('CSV: one row per account, ranks formatted, BOM + CRLF, never a password', () => {
     const csv = buildAccountsCsv([
       {
-        label: 'Main', riotId: 'Belly#999', region: 'oce', tags: ['duo', 'flex only'], notes: 'line1\nline2, "quoted"',
+        accountType: 'Main', riotId: 'Belly#999', region: 'oce', tags: ['duo', 'flex only'], notes: 'line1\nline2, "quoted"',
         email: 'a@b.c', loginUsername: 'login', favorite: true, encryptedPassword: 'SECRET-BLOB', goal: { tier: 'MASTER', rank: null },
         cache: {
           ign: 'Belly#999', summonerLevel: 592, fetchedAt: Date.UTC(2026, 0, 1),
@@ -76,7 +76,7 @@ describe('features: CSV export, playtime, tray status', () => {
         inventory: { blueEssence: 113385, championsOwned: 173, ownedSkins: [{ id: 1 }, { id: 2 }] },
       },
       null,
-      { label: 'Smurf', riotId: 'X#1', region: 'mars' },
+      { accountType: 'Smurf', riotId: 'X#1', region: 'mars' },
     ]);
     assert.ok(csv.startsWith('﻿'));
     assert.ok(csv.endsWith('\r\n'));
@@ -113,7 +113,7 @@ describe('features: CSV export, playtime, tray status', () => {
   });
 
   test('accounts:exportCsv writes the file where the user chose, and handles cancel', async () => {
-    store.saveAccounts([{ id: 'a', label: 'Main', riotId: 'A#1', region: 'oce', encryptedPassword: 'BLOB' }]);
+    store.saveAccounts([{ id: 'a', accountType: 'Main', riotId: 'A#1', region: 'oce', encryptedPassword: 'BLOB' }]);
     assert.deepEqual(await invoke(ch.ACCOUNTS_EXPORT_CSV), { ok: false, error: 'CANCELED' });
     const target = path.join(userDataDir, 'out.csv');
     dialogQueue.save.push({ canceled: false, filePath: target });
@@ -251,12 +251,12 @@ describe('features: CSV, playtime and settings edge cases', () => {
 
   // --- CSV ------------------------------------------------------------------------
 
-  test('CSV: Riot IDs / labels with commas, quotes and non-ASCII survive a round trip', () => {
+  test('CSV: Riot IDs / Account Types with commas, quotes and non-ASCII survive a round trip', () => {
     const csv = buildAccountsCsv([
-      { label: 'Duo, "flex"', riotId: '페이커#KR1', region: 'kr', notes: 'línea 1\r\nline 2 🙂', tags: ['a,b', 'c"d'] },
+      { accountType: 'Duo, "flex"', riotId: '페이커#KR1', region: 'kr', notes: 'línea 1\r\nline 2 🙂', tags: ['a,b', 'c"d'] },
     ]);
     const [row] = rowsAsObjects(csv);
-    assert.equal(row.Label, 'Duo, "flex"');
+    assert.equal(row['Account Type'], 'Duo, "flex"');
     assert.equal(row['Riot ID'], '페이커#KR1');
     assert.equal(row.Region, 'Korea (KR)');
     assert.equal(row.Notes, 'línea 1\r\nline 2 🙂');
@@ -276,14 +276,14 @@ describe('features: CSV, playtime and settings edge cases', () => {
     assert.equal(csvCell(113385), '113385');
     assert.equal(csvCell(-5), "'-5");
     // A rank cell with LP in it is never touched.
-    const [row] = rowsAsObjects(buildAccountsCsv([{ label: 'x', cache: { solo: { tier: 'GOLD', rank: 'IV', lp: 0, wins: 0, losses: 0 } } }]));
+    const [row] = rowsAsObjects(buildAccountsCsv([{ accountType: 'x', cache: { solo: { tier: 'GOLD', rank: 'IV', lp: 0, wins: 0, losses: 0 } } }]));
     assert.equal(row['Solo/Duo'], 'Gold IV 0 LP');
     assert.equal(row['Solo/Duo W/L'], '0W 0L', 'no "(NaN%)" with zero games');
   });
 
   test('CSV: bad or missing cached values never produce "undefined" / "null" / NaN', () => {
     const [row] = rowsAsObjects(buildAccountsCsv([{
-      label: 'x', riotId: 'X#1', region: '__proto__', tags: 'not-an-array', goal: { tier: 'GOLD', rank: null },
+      accountType: 'x', riotId: 'X#1', region: '__proto__', tags: 'not-an-array', goal: { tier: 'GOLD', rank: null },
       cache: { summonerLevel: undefined, solo: { tier: 42 }, flex: { tier: 'SILVER', rank: 'II', lp: 'abc', wins: 'x', losses: null } },
       inventory: { ownedSkins: 'nope' },
     }]));
@@ -297,13 +297,13 @@ describe('features: CSV, playtime and settings edge cases', () => {
   test(
     'CSV: an unreadable "Last refreshed" timestamp does not abort the whole export',
     () => {
-      assert.doesNotThrow(() => buildAccountsCsv([{ label: 'x', cache: { fetchedAt: 'yesterday' } }]));
+      assert.doesNotThrow(() => buildAccountsCsv([{ accountType: 'x', cache: { fetchedAt: 'yesterday' } }]));
     }
   );
 
   test('CSV: 1,000 accounts with long notes build quickly', () => {
     const many = Array.from({ length: 1000 }, (_, i) => ({
-      label: `Acc ${i}`, riotId: `Name${i}#OCE`, region: 'oce', notes: 'x, "y"\n'.repeat(200), tags: ['a', 'b'],
+      accountType: `Acc ${i}`, riotId: `Name${i}#OCE`, region: 'oce', notes: 'x, "y"\n'.repeat(200), tags: ['a', 'b'],
       inventory: { ownedSkins: Array.from({ length: 300 }, (_, j) => ({ id: j })) },
     }));
     const t0 = Date.now();
@@ -314,7 +314,7 @@ describe('features: CSV, playtime and settings edge cases', () => {
 
   test('accounts:exportCsv reports a write failure instead of throwing (e.g. file locked / a folder)', async () => {
     wipe();
-    store.saveAccounts([{ id: 'a', label: 'Main', riotId: 'A#1', region: 'oce' }]);
+    store.saveAccounts([{ id: 'a', accountType: 'Main', riotId: 'A#1', region: 'oce' }]);
     const dir = path.join(userDataDir, 'a-folder.csv');
     fs.mkdirSync(dir);
     dialogQueue.save.push({ canceled: false, filePath: dir });
@@ -326,7 +326,7 @@ describe('features: CSV, playtime and settings edge cases', () => {
   test('accounts:exportCsv never includes a saved password or the backup passphrase', async () => {
     wipe();
     store.saveSettings({ ...store.getSettings(), backupPassphraseEncrypted: 'PASSPHRASE-BLOB', apiKey: 'RGAPI-secret-key' });
-    store.saveAccounts([{ id: 'a', label: 'Main', riotId: 'A#1', region: 'oce', encryptedPassword: 'PW-BLOB', password: 'plain?' }]);
+    store.saveAccounts([{ id: 'a', accountType: 'Main', riotId: 'A#1', region: 'oce', encryptedPassword: 'PW-BLOB', password: 'plain?' }]);
     const target = path.join(userDataDir, 'out.csv');
     dialogQueue.save.push({ canceled: false, filePath: target });
     assert.equal((await invoke(ch.ACCOUNTS_EXPORT_CSV)).ok, true);
@@ -424,7 +424,7 @@ describe('features: CSV, playtime and settings edge cases', () => {
     const games = [match({ hoursAgo: 1, durationSec: 1860 }), match({ hoursAgo: 2, durationSec: 600, queueId: 450 }), match({ ts: YESTERDAY_TS })];
     accountDataImpl = async () => ({ puuid: 'p1', ign: 'A#1', solo: null, flex: null, fives: null, games, fetchedAt: NOW });
     store.saveSettings({ ...store.getSettings(), apiKey: 'RGAPI-k', fivesQueueIds: [3140] });
-    store.saveAccounts([{ id: 'a1', label: 'Main', riotId: 'A#1', region: 'oce' }]);
+    store.saveAccounts([{ id: 'a1', accountType: 'Main', riotId: 'A#1', region: 'oce' }]);
     const res = await invoke(ch.RIOT_FETCH, { id: 'a1' });
     assert.equal(res.ok, true);
     assert.deepEqual(res.playtimeToday, { date: '2026-03-05', seconds: 2460 });

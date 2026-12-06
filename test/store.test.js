@@ -100,21 +100,21 @@ describe('store: accounts and settings on disk', () => {
   });
 
   test('a corrupt accounts.json is moved aside and recovered from the .bak copy', () => {
-    store.saveAccounts([{ id: 'a', label: 'Main' }]);
-    fs.writeFileSync(store.accountsPath(), '[{"id":"a","label":"Main"');
+    store.saveAccounts([{ id: 'a', accountType: 'Main' }]);
+    fs.writeFileSync(store.accountsPath(), '[{"id":"a","accountType":"Main"');
     const notices = [];
     store.setAccountsRecoveryHandler((info) => notices.push(info));
     try {
-      assert.deepEqual(store.getAccounts(), [{ id: 'a', label: 'Main' }]);
+      assert.deepEqual(store.getAccounts(), [{ id: 'a', accountType: 'Main' }]);
     } finally {
       store.setAccountsRecoveryHandler(null);
     }
     assert.equal(notices.length, 1);
     assert.equal(notices[0].recoveredFromBackup, true);
     // The damaged original is kept, not overwritten.
-    assert.equal(fs.readFileSync(notices[0].quarantinedTo, 'utf8'), '[{"id":"a","label":"Main"');
+    assert.equal(fs.readFileSync(notices[0].quarantinedTo, 'utf8'), '[{"id":"a","accountType":"Main"');
     // And the main file is good again.
-    assert.deepEqual(JSON.parse(fs.readFileSync(store.accountsPath(), 'utf8')), [{ id: 'a', label: 'Main' }]);
+    assert.deepEqual(JSON.parse(fs.readFileSync(store.accountsPath(), 'utf8')), [{ id: 'a', accountType: 'Main' }]);
   });
 
   test('a corrupt accounts.json with no .bak is still moved aside, never overwritten', () => {

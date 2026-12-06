@@ -61,7 +61,7 @@ Search every account's collection at once to see which accounts own a champion o
 ### And more
 - **Currently signed in** bar showing who's signed in to the League Client on this PC, with
   an automatic refresh the moment their game ends and a **Sign out** button
-- **Search** by label, Riot ID, region, email, login or notes. **Filter** by account type,
+- **Search** by Account Type, Riot ID, region, email, login or notes. **Filter** by account type,
   tags (any/all) and a rank range per queue, and **sort** by any queue's rank
 - **One-click sign-in:** copy the login (and optionally a saved, encrypted password) and
   launch the Riot Client
@@ -144,7 +144,7 @@ data automatically; use **↻** to refresh.
   refuses to sign out while League is still open, so this closes League first
   (gracefully, via its own shutdown command) — if you're in champion select or a
   match when you click it, that disconnects you and may count as leaving.
-- **Backups:** **⚙ Settings → Backup accounts** exports your labels/notes/emails/logins
+- **Backups:** **⚙ Settings → Backup accounts** exports your Account Types/notes/emails/logins
   (not rank data, which is refetched from Riot) to a JSON file. Automatic daily backups
   also go to `<userData>/auto-backups` (last 7 kept). These are all local-disk only —
   if the machine (or just its user profile) is lost, so are they.

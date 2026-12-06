@@ -1,0 +1,85 @@
+'use strict';
+
+// Account Type in the renderer: read from and written to `accountType`
+// (the old `label` field is gone after the main-process migration).
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { loadRenderer } = require('../helpers/rendererVm');
+
+function findByClass(node, cls) {
+  if (node.className === cls) return node;
+  for (const c of node.children || []) {
+    const hit = findByClass(c, cls);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+test('the card shows the Account Type from accountType', () => {
+  const R = loadRenderer();
+  R.run("regions = { oce: { label: 'OCE' } }; settings = { apiKeySet: true, apiKeyFormatOk: true, fivesQueueIds: [] }");
+  const card = R.buildCard({ id: 'a', accountType: 'Main', riotId: 'A#1', region: 'oce' });
+  assert.match(findByClass(card, 'card-identity').innerHTML, /<span class="card-label">Main<\/span>/);
+});
+
+test('the edit modal shows accountType and saving sends accountType, not label', async () => {
+  const updates = [];
+  const R = loadRenderer({
+    updateAccount: async (id, changes) => { updates.push({ id, changes }); return []; },
+    getAccounts: async () => [],
+  });
+  R.run("settings = { defaultRegion: 'oce' }; accounts = [{ id: 'a', accountType: 'Main', riotId: 'A#1', region: 'oce', tags: [] }]");
+  R.openAccountModal('a');
+  assert.equal(R.byId('fieldAccountType').value, 'Main');
+
+  R.byId('fieldAccountType').value = 'Smurf';
+  R.saveAccountModal();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].changes.accountType, 'Smurf');
+  assert.ok(!('label' in updates[0].changes));
+});
+
+test('adding sends accountType', async () => {
+  const added = [];
+  const R = loadRenderer({
+    addAccount: async (a) => { added.push(a); return [{ id: 'n', ...a }]; },
+  });
+  R.run("settings = { defaultRegion: 'oce' }; accounts = []");
+  R.openAccountModal();
+  R.byId('fieldAccountType').value = 'Main';
+  R.byId('fieldRiotId').value = 'New#1';
+  R.saveAccountModal();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(added[0].accountType, 'Main');
+  assert.ok(!('label' in added[0]));
+});
+
+test('the Type filter, search and Account Type sort all use accountType', () => {
+  const R = loadRenderer();
+  const main = { id: 'm', accountType: 'Main', riotId: 'M#1' };
+  const smurf = { id: 's', accountType: 'Smurf', riotId: 'S#1' };
+  R.run("filterType = 'Main'");
+  assert.equal(R.matchesFilters(main), true);
+  assert.equal(R.matchesFilters(smurf), false);
+
+  R.run("filterType = ''; searchText = 'smurf'");
+  assert.equal(R.matchesFilters(smurf), true);
+  assert.equal(R.matchesFilters(main), false);
+  R.run("searchText = ''");
+
+  R.run("sortBy = 'accountType-desc'");
+  assert.deepEqual([smurf, main].sort(R.compareBySort).map((a) => a.id), ['s', 'm']);
+  R.run("sortBy = 'accountType-asc'");
+  assert.deepEqual([smurf, main].sort(R.compareBySort).map((a) => a.id), ['m', 's']);
+  R.run("sortBy = ''");
+});
+
+test('signed-in status shows the matched account\'s Account Type', () => {
+  const sent = [];
+  const R = loadRenderer({ setTrayStatus: async (s) => { sent.push(s); return true; } });
+  R.run(`accounts = [{ id: 'a', accountType: 'Main', riotId: 'A#1' }];
+    activeAccountStatus = { signedIn: true, ign: 'A#1', matchedAccountType: 'Main', matchedAccountId: 'a' }; pushTrayStatus()`);
+  assert.equal(sent.pop().signedIn, 'A#1 (Main)');
+});

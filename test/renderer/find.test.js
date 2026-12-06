@@ -27,9 +27,9 @@ test('new features (renderer): Find', async (t) => {
     R.run(`
       championById = new Map([[103, { name: 'Ahri' }], [64, { name: 'Lee Sin' }]]);
       accounts = [
-        { id: 'a', label: 'Main', riotId: 'Main#1', inventory: { ownedChampionIds: [103, 64], ownedSkins: [{ id: 103015, championId: 103, name: 'Star Guardian Ahri' }] } },
-        { id: 'b', label: 'Smurf', riotId: 'Smurf#2', inventory: { ownedChampionIds: [103], ownedSkins: [] } },
-        { id: 'c', label: 'New', riotId: 'New#3' },
+        { id: 'a', accountType: 'Main', riotId: 'Main#1', inventory: { ownedChampionIds: [103, 64], ownedSkins: [{ id: 103015, championId: 103, name: 'Star Guardian Ahri' }] } },
+        { id: 'b', accountType: 'Smurf', riotId: 'Smurf#2', inventory: { ownedChampionIds: [103], ownedSkins: [] } },
+        { id: 'c', accountType: 'New', riotId: 'New#3' },
       ];
       findIndex = buildOwnershipIndex();
     `);
@@ -55,7 +55,7 @@ test('find: champion / skin search across accounts', async (t) => {
   await t.test('names, subtitles and owner chips are plain text (never markup)', () => {
     R.run(`
       championById = new Map([[103, { name: 'Ahri' }]]);
-      accounts = [{ id: 'a', label: '<b>Main</b>', riotId: '<img src=x onerror=alert(1)>#1',
+      accounts = [{ id: 'a', accountType: '<b>Main</b>', riotId: '<img src=x onerror=alert(1)>#1',
         inventory: { ownedChampionIds: [103], ownedSkins: [{ id: 103001, championId: 103, name: '<script>x</script> Ahri' }] } }];
       findIndex = buildOwnershipIndex();
       renderFindResults('ahri');
@@ -68,10 +68,10 @@ test('find: champion / skin search across accounts', async (t) => {
     for (const n of [R.byId('findResults'), ...R.byId('findResults').descendants()]) assert.equal(n.innerHTML, '', 'no innerHTML anywhere');
   });
 
-  await t.test('owner chips prefer the live IGN, then Riot ID, then label', () => {
-    assert.equal(R.accountDisplayName({ cache: { ign: 'New#1' }, riotId: 'Old#1', label: 'L' }), 'New#1');
-    assert.equal(R.accountDisplayName({ riotId: 'Old#1', label: 'L' }), 'Old#1');
-    assert.equal(R.accountDisplayName({ label: 'L' }), 'L');
+  await t.test('owner chips prefer the live IGN, then Riot ID, then Account Type', () => {
+    assert.equal(R.accountDisplayName({ cache: { ign: 'New#1' }, riotId: 'Old#1', accountType: 'L' }), 'New#1');
+    assert.equal(R.accountDisplayName({ riotId: 'Old#1', accountType: 'L' }), 'Old#1');
+    assert.equal(R.accountDisplayName({ accountType: 'L' }), 'L');
     assert.equal(R.accountDisplayName({}), 'Account');
   });
 
@@ -232,8 +232,8 @@ test('N34: an owner chip for a filtered-out account', async (t) => {
       settings = { apiKeySet: true, apiKeyFormatOk: true };
       championById = new Map([[1, { name: 'Annie' }]]);
       accounts = [
-        { id: 'm', label: 'Main', riotId: 'Main#1', tags: ['duo'], inventory: { championsOwned: 1, ownedChampionIds: [1], ownedSkins: [] } },
-        { id: 's', label: 'Smurf', riotId: 'Smurf#2', tags: [], inventory: { championsOwned: 1, ownedChampionIds: [1], ownedSkins: [] } },
+        { id: 'm', accountType: 'Main', riotId: 'Main#1', tags: ['duo'], inventory: { championsOwned: 1, ownedChampionIds: [1], ownedSkins: [] } },
+        { id: 's', accountType: 'Smurf', riotId: 'Smurf#2', tags: [], inventory: { championsOwned: 1, ownedChampionIds: [1], ownedSkins: [] } },
       ];
       searchText = 'main';
       filterType = 'Main';

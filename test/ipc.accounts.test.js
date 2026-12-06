@@ -50,14 +50,14 @@ describe('accounts IPC', () => {
   }
   test.beforeEach(reset);
 
-  const addAccount = (fields = {}) => invoke(ch.ACCOUNTS_ADD, { label: 'Main', riotId: 'A#1', region: 'oce', ...fields });
+  const addAccount = (fields = {}) => invoke(ch.ACCOUNTS_ADD, { accountType: 'Main', riotId: 'A#1', region: 'oce', ...fields });
 
   test('accounts', async (t) => {
     await t.test('add fills defaults (region from settings) and returns sanitized accounts', () => {
       store.saveSettings({ ...store.getSettings(), defaultRegion: 'euw' });
       const list = invoke(ch.ACCOUNTS_ADD, {});
       assert.equal(list.length, 1);
-      assert.equal(list[0].label, 'Smurf');
+      assert.equal(list[0].accountType, 'Smurf');
       assert.equal(list[0].region, 'euw');
       assert.equal(list[0].hasPassword, false);
       assert.equal(typeof list[0].id, 'string');
@@ -330,7 +330,7 @@ describe('accounts IPC: undo-delete, allow-lists, settings and backup import', (
   }
   test.beforeEach(reset);
 
-  const addAccount = (fields = {}) => invoke(ch.ACCOUNTS_ADD, { label: 'Main', riotId: 'A#1', region: 'oce', ...fields });
+  const addAccount = (fields = {}) => invoke(ch.ACCOUNTS_ADD, { accountType: 'Main', riotId: 'A#1', region: 'oce', ...fields });
 
   test('undo-delete', async (t) => {
     await t.test('restore uses the stashed account, never the renderer-supplied object', () => {
@@ -350,7 +350,7 @@ describe('accounts IPC: undo-delete, allow-lists, settings and backup import', (
 
     await t.test('restore with an id that was never deleted inserts nothing', () => {
       addAccount();
-      const list = invoke(ch.ACCOUNTS_RESTORE, { account: { id: 'made-up', label: 'x' }, index: 0 });
+      const list = invoke(ch.ACCOUNTS_RESTORE, { account: { id: 'made-up', accountType: 'x' }, index: 0 });
       assert.equal(list.length, 1);
       assert.equal(invoke(ch.ACCOUNTS_RESTORE, {}).length, 1, 'no payload is harmless');
     });
@@ -397,9 +397,9 @@ describe('accounts IPC: undo-delete, allow-lists, settings and backup import', (
   test('accounts:add / accounts:update allow-list', async (t) => {
     await t.test('wrong types and unknown regions are ignored', () => {
       const [a] = addAccount();
-      invoke(ch.ACCOUNTS_UPDATE, { id: a.id, changes: { label: 42, region: 'mars', favorite: 'yes', notes: ['x'] } });
+      invoke(ch.ACCOUNTS_UPDATE, { id: a.id, changes: { accountType: 42, region: 'mars', favorite: 'yes', notes: ['x'] } });
       const s = store.getAccounts()[0];
-      assert.equal(s.label, 'Main');
+      assert.equal(s.accountType, 'Main');
       assert.equal(s.region, 'oce');
       assert.equal(s.favorite, undefined);
       assert.equal(s.notes, '');
@@ -417,9 +417,9 @@ describe('accounts IPC: undo-delete, allow-lists, settings and backup import', (
     });
 
     await t.test('field lengths are capped (notes 20000, others 200)', () => {
-      const [a] = addAccount({ label: 'x'.repeat(500), notes: 'n'.repeat(30000) });
+      const [a] = addAccount({ accountType: 'x'.repeat(500), notes: 'n'.repeat(30000) });
       const s = store.getAccounts()[0];
-      assert.equal(s.label.length, 200);
+      assert.equal(s.accountType.length, 200);
       assert.equal(s.notes.length, 20000);
       assert.equal(a.id, s.id);
     });
@@ -443,7 +443,7 @@ describe('accounts IPC: undo-delete, allow-lists, settings and backup import', (
     await t.test(
       'a null entry in accounts.json does not break every handler',
       () => {
-        fs.writeFileSync(store.accountsPath(), '[null,{"id":"a","label":"x","riotId":"A#1","region":"oce"}]');
+        fs.writeFileSync(store.accountsPath(), '[null,{"id":"a","accountType":"x","riotId":"A#1","region":"oce"}]');
         assert.doesNotThrow(() => invoke(ch.ACCOUNTS_GET));
       }
     );
@@ -521,12 +521,12 @@ describe('accounts IPC: undo-delete, allow-lists, settings and backup import', (
       store.saveAccounts([{ id: 'x', riotId: 'X#1', region: 'oce' }]);
       const res = await importFile({
         defaultRegion: '"><img src=x>',
-        accounts: [null, 'str', { id: 'r1', riotId: 'R#1', region: '<b>x</b>', label: { a: 1 }, notes: 5, favorite: 'true' }],
+        accounts: [null, 'str', { id: 'r1', riotId: 'R#1', region: '<b>x</b>', accountType: { a: 1 }, notes: 5, favorite: 'true' }],
       });
       assert.equal(res.ok, true);
       assert.equal(res.count, 1);
       const [a] = store.getAccounts();
-      assert.deepEqual({ region: a.region, label: a.label, notes: a.notes, favorite: a.favorite }, { region: 'oce', label: 'Smurf', notes: '', favorite: false });
+      assert.deepEqual({ region: a.region, accountType: a.accountType, notes: a.notes, favorite: a.favorite }, { region: 'oce', accountType: 'Smurf', notes: '', favorite: false });
       assert.equal(store.getSettings().defaultRegion, 'oce');
       // .bak is in step with the restored list.
       assert.deepEqual(JSON.parse(fs.readFileSync(store.accountsPath() + '.bak', 'utf8')), store.getAccounts());

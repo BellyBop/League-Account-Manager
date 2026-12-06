@@ -11,7 +11,7 @@ import { clearSearchAndFilters } from './filters.js';
 const FIND_MAX_RESULTS = 50;
 
 function accountDisplayName(account) {
-  return (account.cache && account.cache.ign) || account.riotId || account.label || 'Account';
+  return (account.cache && account.cache.ign) || account.riotId || account.accountType || 'Account';
 }
 
 // Everything any account owns, keyed by champion/skin, with who owns it.
