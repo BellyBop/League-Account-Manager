@@ -1,15 +1,14 @@
 'use strict';
 
-// QA6, renderer side of the 1.5.0 features: game popup races, the lead
-// chart's edge cases, the live panel's timers / request tokens, XSS, and
-// accessibility. Runs src/renderer.js unmodified in the shared fake DOM.
+// Game details popup: scoreboard, runes, Scoreboard / Gold / XP tabs, the
+// lead graph, the "Last 5 games" buttons, load races, XSS and accessibility.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const { loadRenderer, settle } = require('./helpers/rendererVm');
-const { deferred, fromRoot } = require('./helpers/stubs');
-const riot = require('../riot');
+const { loadRenderer, settle } = require('../helpers/rendererVm');
+const { deferred, fromRoot } = require('../helpers/stubs');
+const riot = require('../../riot');
 
 // Timers the renderer creates, so leaks / duplicates are visible.
 const timers = { nextId: 1, intervals: new Map(), timeouts: new Map() };
@@ -20,14 +19,10 @@ const R = loadRenderer(api, {
   setTimeout: (fn, ms) => { const id = timers.nextId++; timers.timeouts.set(id, { fn, ms }); return id; },
   clearTimeout: (id) => { timers.timeouts.delete(id); },
 });
-R.document.createElementNS = (_ns, tag) => R.document.createElement(tag);
-R.document.createTextNode = (text) => { const n = R.document.createElement('#text'); n.textContent = text; return n; };
 
 const all = (n) => [n, ...n.descendants()];
 const texts = (n) => all(n).map((d) => d.textContent).filter(Boolean);
 const bodyText = () => texts(R.byId('gameModalBody')).join(' | ');
-const intervalsOf = (ms) => [...timers.intervals.values()].filter((t) => t.ms === ms).length;
-const timeoutsOf = (ms) => [...timers.timeouts.values()].filter((t) => t.ms === ms).length;
 
 const match = { durationSec: 900, teams: [], players: [] };
 const timeline = { points: [{ minute: 0, gold: 0, xp: 0 }, { minute: 5, gold: 1200, xp: 300 }, { minute: 10, gold: -800, xp: -200 }, { minute: 15, gold: 3200, xp: 900 }], objectives: [{ minute: 7.5, kind: 'Dragon', ally: true }] };
@@ -36,6 +31,170 @@ const game = (id) => ({ matchId: id, championName: 'Ahri', win: true, queueId: 4
 function closeGameModal() {
   R.run("MODAL_CLOSERS.gameModal()");
 }
+
+const svgClass = (n, cls) => all(n).filter((d) => (d.attributes.class || '').split(' ').includes(cls));
+
+test('game details popup', async (t) => {
+  const descendants = (n) => [n, ...(n.children || []).flatMap(descendants)];
+  const texts = (n) => descendants(n).map((d) => d.textContent).filter(Boolean);
+  const player = (i, extra = {}) => ({
+    isMe: i === 0, teamId: i < 5 ? 100 : 200, name: `P${i}#X`, championName: 'Ahri', championIcon: 'https://ddragon.leagueoflegends.com/x.png',
+    champLevel: 12, position: 'MIDDLE', kills: 2, deaths: i === 0 ? 0 : 1, assists: 3, cs: 180, gold: 9000, damage: i === 0 ? 20000 : 10000,
+    vision: 15, items: [null, null, null, null, null, null], trinket: null, spells: [null, null], win: i >= 5, remake: false, ...extra,
+  });
+  const match = (players) => ({
+    durationSec: 1800,
+    teams: [
+      { teamId: 100, win: false, kills: 10, gold: 45000, towers: 2, dragons: 1, barons: 0 },
+      { teamId: 200, win: true, kills: 20, gold: 60000, towers: 9, dragons: 3, barons: 1 },
+    ],
+    players,
+  });
+
+  await t.test('renders both teams, the account\'s team first, its row highlighted, everything as text', () => {
+    const players = Array.from({ length: 10 }, (_, i) => player(i));
+    players[3].name = '<img src=x onerror=alert(1)>#EVIL';
+    R.renderGameDetails(match(players));
+    const body = R.byId('gameModalBody');
+    assert.equal(body.children.length, 2, 'two teams');
+    const firstHead = body.children[0].children[0];
+    assert.ok(texts(firstHead).some((s) => s.startsWith('Defeat · Blue side')), 'my (losing, blue) team first');
+    const rows = body.children[0].children.filter((c) => /game-row/.test(c.className));
+    assert.equal(rows.length, 5);
+    assert.ok(rows[0].className.includes('me'));
+    assert.ok(texts(body).includes('<img src=x onerror=alert(1)>#EVIL'), 'shown literally via textContent');
+    for (const n of descendants(body)) assert.ok(!/<img/.test(n.innerHTML || ''), 'never via innerHTML');
+    assert.ok(texts(rows[0]).includes('Perfect KDA'), '0 deaths');
+    assert.ok(texts(rows[0]).includes('6.0/min'), 'cs per minute');
+  });
+
+  await t.test('damage bars are relative to the game\'s top damage', () => {
+    R.renderGameDetails(match(Array.from({ length: 10 }, (_, i) => player(i))));
+    const row = R.byId('gameModalBody').children[0].children.find((c) => /game-row me/.test(c.className));
+    const fill = descendants(row).find((n) => n.style && n.style.width);
+    assert.equal(fill.style.width, '100%');
+  });
+
+  await t.test('a failed load shows a friendly error; a stale response for an earlier game is ignored', async () => {
+    const pending = [];
+    api.getMatchDetails = () => new Promise((resolve) => pending.push(resolve));
+    const game = { matchId: 'OC1_1', championName: 'Ahri', win: true, queueId: 420, durationSec: 600, kills: 1, deaths: 1, assists: 1 };
+    const first = R.openGameModal({ id: 'a' }, game);
+    const second = R.openGameModal({ id: 'a' }, { ...game, matchId: 'OC1_2' });
+    pending[1]({ ok: false, error: 'RATE_LIMITED' });
+    await second;
+    pending[0]({ ok: true, match: match([player(0)]) }); // late answer for the first game
+    await first;
+    const body = R.byId('gameModalBody');
+    assert.equal(body.children.length, 1);
+    assert.match(body.children[0].textContent, /Couldn't load this game: Rate limited/);
+    assert.equal(R.byId('gameModalTitle').textContent, 'Victory · Ahri');
+  });
+});
+
+test('Last 5 games: each game is a labelled button that opens its details', () => {
+  const calls = [];
+  api.getMatchDetails = (id, matchId) => { calls.push([id, matchId]); return new Promise(() => {}); };
+  const data = { games: [{ matchId: 'OC1_42', championName: 'Ahri', championIcon: 'x.png', queueId: 420, win: true, kills: 5, deaths: 1, assists: 7 }] };
+  const block = R.buildGames(data, { id: 'acc1' });
+  const row = block.children.find((c) => /games-row/.test(c.className));
+  const cell = row.children[0];
+  assert.equal(cell.tagName, 'BUTTON');
+  assert.equal(cell.type, 'button');
+  assert.match(cell.getAttribute('aria-label'), /Ahri, Ranked Solo\/Duo, Win, 5\/1\/7 — show game details/);
+  cell.click();
+  assert.deepEqual(calls, [['acc1', 'OC1_42']]);
+  assert.equal(R.byId('gameModal').classList.contains('hidden'), false);
+  assert.equal(R.byId('gameModalBody').children[0].textContent, 'Loading game…');
+});
+
+// ---------------------------------------------------------------------------
+// Lead graph, tabs and runes
+// ---------------------------------------------------------------------------
+
+const leadTimeline = {
+  points: [
+    { minute: 0, gold: 0, xp: 0 },
+    { minute: 5, gold: 1200, xp: 300 },
+    { minute: 10, gold: -800, xp: -200 },
+    { minute: 15, gold: 3200, xp: 900 },
+  ],
+  objectives: [{ minute: 7.5, kind: 'Dragon', ally: true }, { minute: 12, kind: 'Tower', ally: false }],
+};
+
+test('lead graph: line, both halves, zero line, end label, objectives, summary and table', () => {
+  const chart = R.renderLeadChart(leadTimeline, 'gold');
+  assert.equal(svgClass(chart, 'lead-line').length, 1);
+  assert.equal(svgClass(chart, 'lead-area-ally').length, 1);
+  assert.equal(svgClass(chart, 'lead-area-enemy').length, 1);
+  assert.equal(svgClass(chart, 'lead-zero').length, 1);
+  assert.ok(texts(chart).includes('+3.2k'), 'end value labelled with its sign');
+  assert.deepEqual(svgClass(chart, 'lead-marker').map((m) => m.attributes.class), ['lead-marker ally', 'lead-marker enemy']);
+  assert.ok(texts(chart).includes('Your team ahead') && texts(chart).includes('Enemy ahead'), 'halves named in text');
+  const summary = all(chart).find((n) => n.classList.contains('lead-summary'));
+  assert.deepEqual(texts(summary), [
+    'Final: ', '+3.2k gold', ' · Biggest lead: ', '+3.2k at 15 min', ' · Biggest deficit: ', '−800 at 10 min',
+  ].filter(Boolean).filter((t) => texts(summary).includes(t)));
+  assert.ok(texts(summary).includes('−800 at 10 min'));
+  const rows = all(chart).filter((n) => n.tagName === 'TR');
+  assert.equal(rows.length, 1 + leadTimeline.points.length, 'header + one row per minute');
+});
+
+test('lead graph: arrow keys move the crosshair and fill the tooltip', () => {
+  const chart = R.renderLeadChart(leadTimeline, 'xp');
+  const root = all(chart).find((n) => n.tagName === 'SVG');
+  const tooltip = all(chart).find((n) => n.classList.contains('lead-tooltip'));
+  assert.equal(tooltip.classList.contains('hidden'), true);
+  root.dispatch('keydown', { key: 'End' });
+  assert.equal(tooltip.classList.contains('hidden'), false);
+  assert.deepEqual(texts(tooltip), ['+900 XP', '15 min · your team ahead']);
+  root.dispatch('keydown', { key: 'ArrowLeft' });
+  assert.deepEqual(texts(tooltip), ['−200 XP', '10 min · enemy ahead']);
+  root.dispatch('keydown', { key: 'Home' });
+  assert.deepEqual(texts(tooltip), ['0 XP', '0 min · even']);
+  root.dispatch('blur');
+  assert.equal(tooltip.classList.contains('hidden'), true);
+});
+
+test('lead graph: a game too short for a graph says so', () => {
+  const chart = R.renderLeadChart({ points: [{ minute: 0, gold: 0 }], objectives: [] }, 'gold');
+  assert.match(texts(chart).join(' '), /too short/);
+});
+
+test('popup tabs: the timeline is fetched once, on first opening a graph tab', async () => {
+  let timelineCalls = 0;
+  api.getMatchDetails = async () => ({ ok: true, match: { durationSec: 900, teams: [], players: [] } });
+  api.getMatchTimeline = async () => { timelineCalls += 1; return { ok: true, timeline: leadTimeline }; };
+  await R.openGameModal({ id: 'a' }, { matchId: 'OC1_1', championName: 'Ahri', win: true, queueId: 420 });
+  assert.equal(R.run('gameView.view'), 'score');
+  await R.setGameView('gold');
+  await R.setGameView('xp');
+  await R.setGameView('gold');
+  assert.equal(timelineCalls, 1);
+  const body = R.byId('gameModalBody');
+  assert.ok(texts(body).includes('+3.2k gold'), 'gold graph rendered');
+
+  api.getMatchTimeline = async () => ({ ok: false, error: 'RATE_LIMITED' });
+  await R.openGameModal({ id: 'a' }, { matchId: 'OC1_2', championName: 'Ahri', win: true, queueId: 420 });
+  await R.setGameView('xp');
+  assert.match(texts(R.byId('gameModalBody')).join(' '), /Couldn't load the timeline: Rate limited/);
+  await R.setGameView('score');
+  assert.ok(!/Couldn't load/.test(texts(R.byId('gameModalBody')).join(' ')), 'the scoreboard still works');
+});
+
+test('scoreboard rows show the keystone and secondary tree', () => {
+  R.renderGameDetails({
+    durationSec: 600,
+    teams: [{ teamId: 100, win: true, kills: 1, gold: 1, towers: 0, dragons: 0, barons: 0 }],
+    players: [{
+      isMe: true, teamId: 100, name: 'Me#1', championName: 'Ahri', champLevel: 9, position: 'MIDDLE',
+      kills: 1, deaths: 0, assists: 0, cs: 60, gold: 4000, damage: 5000, vision: 4, items: [], trinket: null, spells: [],
+      keystone: { name: 'Electrocute', icon: 'https://x/e.png' }, secondaryTree: { name: 'Inspiration', icon: 'https://x/i.png' },
+    }],
+  });
+  const runes = all(R.byId('gameModalBody')).find((n) => n.classList.contains('game-runes'));
+  assert.deepEqual(runes.children.map((c) => c.alt), ['Electrocute', 'Inspiration']);
+});
 
 // --- Game popup races ----------------------------------------------------------------
 
@@ -206,83 +365,6 @@ test('arena: every player of a 16-player Arena game appears on the scoreboard',
     assert.equal(rows.length, 16);
   });
 
-// --- Live panel: timers and request tokens --------------------------------------------
-
-const inGame = { ok: true, state: 'inGame', queueId: 420, rankQueue: 'solo', startedAt: Date.now() - 60_000, teams: [] };
-const champSelect = { ok: true, state: 'champSelect', queueId: 420, rankQueue: 'solo', myTeam: [], enemies: [] };
-
-test('live panel: one 1 s clock at a time, and none once hidden', () => {
-  timers.intervals.clear();
-  R.renderLivePanel(inGame);
-  R.renderLivePanel(inGame);
-  R.renderLivePanel(inGame);
-  assert.equal(intervalsOf(1000), 1);
-  R.renderLivePanel({ ok: true, state: 'starting' });
-  assert.equal(intervalsOf(1000), 0);
-  R.renderLivePanel(inGame);
-  R.hideLivePanel();
-  assert.equal(intervalsOf(1000), 0);
-  R.renderLivePanel({ ...inGame, startedAt: null });
-  assert.equal(intervalsOf(1000), 0, 'no clock without a start time');
-});
-
-test('live panel: champ select keeps exactly one 5 s re-poll pending; it stops when champ select ends', async () => {
-  timers.timeouts.clear();
-  let calls = 0;
-  let view = champSelect;
-  api.getLiveGame = async () => { calls += 1; return view; };
-  R.run("activeAccountStatus = { signedIn: true, phase: 'ChampSelect' }");
-  await R.updateLivePanel();
-  await R.updateLivePanel(); // the 15 s poll lands too
-  assert.equal(timeoutsOf(5000), 1);
-  // The 5 s timer fires after a dodge: main says "none".
-  view = { ok: true, state: 'none' };
-  const [[id, t]] = [...timers.timeouts.entries()].filter(([, x]) => x.ms === 5000);
-  timers.timeouts.delete(id);
-  await t.fn();
-  assert.equal(timeoutsOf(5000), 0);
-  assert.equal(R.byId('livePanel').classList.contains('hidden'), true);
-  // Leaving the phase on the 15 s poll also cancels a pending re-poll.
-  view = champSelect;
-  await R.updateLivePanel();
-  assert.equal(timeoutsOf(5000), 1);
-  R.run("activeAccountStatus = { signedIn: true, phase: 'Lobby' }");
-  await R.updateLivePanel();
-  assert.equal(timeoutsOf(5000), 0);
-  assert.equal(calls, 4);
-});
-
-test('live panel: overlapping polls never run two live:game requests at once', async () => {
-  const d = deferred();
-  let inFlight = 0;
-  let maxInFlight = 0;
-  api.getLiveGame = async () => { inFlight += 1; maxInFlight = Math.max(maxInFlight, inFlight); const v = await d.promise; inFlight -= 1; return v; };
-  R.run("activeAccountStatus = { signedIn: true, phase: 'InProgress' }");
-  const p1 = R.updateLivePanel();
-  const p2 = R.updateLivePanel();
-  const p3 = R.updateLivePanel();
-  d.resolve(inGame);
-  await Promise.all([p1, p2, p3]);
-  assert.equal(maxInFlight, 1);
-});
-
-test('live panel: re-entering a live phase while a stale request is still in flight shows the panel without waiting for the next poll',
-  async () => {
-    const d = deferred();
-    let calls = 0;
-    api.getLiveGame = () => { calls += 1; return calls === 1 ? d.promise : Promise.resolve(champSelect); };
-    R.run("activeAccountStatus = { signedIn: true, phase: 'ChampSelect' }");
-    const p1 = R.updateLivePanel();
-    R.run("activeAccountStatus = { signedIn: true, phase: 'Lobby' }");
-    await R.updateLivePanel(); // dodge
-    R.run("activeAccountStatus = { signedIn: true, phase: 'ChampSelect' }");
-    await R.updateLivePanel(); // requeued, popped instantly
-    d.resolve(champSelect);
-    await p1;
-    await settle();
-    assert.equal(R.byId('livePanel').classList.contains('hidden'), false);
-  });
-
 // --- XSS / privacy in the renderer ---------------------------------------------------
 
 const EVIL = '<img src=x onerror="window.api.copyToClipboard(1)">';
@@ -308,25 +390,6 @@ test('XSS: Riot/LCU-supplied names, champions, runes and objective kinds only ev
   assert.ok(texts(R.byId('gameModalBody')).some((s) => s.includes(EVIL)));
   closeGameModal();
 });
-
-test('privacy: the renderer never shows a name for a hidden champ-select player, even if one were sent', () => {
-  R.renderLivePanel({ ok: true, state: 'champSelect', queueId: 420, myTeam: [{ hidden: true, name: 'Leaked#NAME', rank: { tier: 'GOLD', rank: 'I', lp: 1 }, position: 'top' }], enemies: [] });
-  const t = texts(R.byId('liveBody')).join(' ');
-  assert.doesNotMatch(t, /Leaked|GOLD|Gold/);
-  assert.match(t, /Hidden \(ranked champ select\)/);
-});
-
-// --- Accessibility ----------------------------------------------------------------
-
-test('a11y: the live panel\'s 1-second clock is not inside an aria-live region (it would be announced every second)',
-  () => {
-    const html = fs.readFileSync(fromRoot('src/index.html'), 'utf8');
-    const section = /<section id="livePanel"[^>]*>/.exec(html)[0];
-    const liveSub = /<span id="liveSub"[^>]*>/.exec(html)[0];
-    const panelIsLive = /aria-live="(polite|assertive)"/.test(section);
-    const subOptsOut = /aria-live="off"/.test(liveSub);
-    assert.ok(!panelIsLive || subOptsOut, 'the ticking clock sits inside a polite live region');
-  });
 
 test('a11y: the game popup has a labelled dialog and a tablist with roving tabindex', () => {
   const html = fs.readFileSync(fromRoot('src/index.html'), 'utf8');
@@ -356,77 +419,6 @@ test('a11y: tabs report aria-selected and a roving tabindex as the view changes 
 });
 
 // --- QA6 addendum: re-check of the N49/N50/N51/N52/N57 fixes -------------------------
-
-test('N57 re-check: any number of calls during one in-flight request cause exactly one rerun; the rerun reads the current phase', async () => {
-  const d = deferred();
-  let calls = 0;
-  api.getLiveGame = () => { calls += 1; return calls === 1 ? d.promise : Promise.resolve(champSelect); };
-  R.run("activeAccountStatus = { signedIn: true, phase: 'ChampSelect' }");
-  const p = R.updateLivePanel();
-  for (let i = 0; i < 5; i++) await R.updateLivePanel();
-  d.resolve(champSelect);
-  await p;
-  await settle();
-  assert.equal(calls, 2, 'one request + one rerun');
-  assert.equal(R.run('liveRunning'), false);
-  assert.equal(R.run('liveRerun'), false);
-
-  // Rerun after the phase ended: no request, panel hidden.
-  const d2 = deferred();
-  calls = 0;
-  api.getLiveGame = () => { calls += 1; return d2.promise; };
-  const p2 = R.updateLivePanel();
-  await R.updateLivePanel(); // sets liveRerun
-  R.run("activeAccountStatus = { signedIn: true, phase: 'EndOfGame' }");
-  d2.resolve(inGame);
-  await p2;
-  await settle();
-  assert.equal(calls, 1, 'the rerun saw EndOfGame and did not ask main');
-  assert.equal(R.byId('livePanel').classList.contains('hidden'), true);
-});
-
-const said = () => R.byId('liveAnnounce').textContent;
-
-test('N49 re-check: the status line speaks on state changes only, never on re-renders or clock ticks', () => {
-  R.byId('liveAnnounce').textContent = '';
-  R.run("lastLiveAnnouncement = ''");
-  R.renderLivePanel(champSelect);
-  assert.equal(said(), 'Live game: champ select');
-  R.byId('liveAnnounce').textContent = 'sentinel';
-  R.renderLivePanel(champSelect);
-  R.renderLivePanel(champSelect);
-  assert.equal(said(), 'sentinel', 'a re-render with the same state is silent');
-  R.renderLivePanel(inGame);
-  assert.equal(said(), 'Live game: in game — players loaded');
-  R.byId('liveAnnounce').textContent = 'sentinel';
-  for (const [, t] of timers.intervals) if (t.ms === 1000) t.fn();
-  assert.equal(said(), 'sentinel', 'the clock tick is silent');
-  R.renderLivePanel({ ok: true, state: 'none' });
-  assert.equal(said(), 'Live game ended');
-});
-
-test('N49 re-check: leaving the game through the 15 s poll (the normal path) announces the end, and the next game is announced again',
-  async () => {
-    api.getLiveGame = async () => champSelect;
-    R.run("lastLiveAnnouncement = ''");
-    R.run("activeAccountStatus = { signedIn: true, phase: 'ChampSelect' }");
-    await R.updateLivePanel();
-    assert.equal(said(), 'Live game: champ select');
-    R.run("activeAccountStatus = { signedIn: true, phase: 'Lobby' }"); // dodge, seen by the 15 s poll
-    await R.updateLivePanel();
-    assert.equal(said(), 'Live game ended', 'leaving is announced');
-    R.run("activeAccountStatus = { signedIn: true, phase: 'ChampSelect' }"); // re-queued
-    await R.updateLivePanel();
-    assert.equal(said(), 'Live game: champ select', 'the new champ select is announced');
-  });
-
-test('N49 re-check: index.html — no aria-live on the panel or the popup body; both status lines exist', () => {
-  const html = fs.readFileSync(fromRoot('src/index.html'), 'utf8');
-  assert.doesNotMatch(/<section id="livePanel"[^>]*>/.exec(html)[0], /aria-live/);
-  assert.doesNotMatch(/<div id="gameModalBody"[^>]*>/.exec(html)[0], /aria-live/);
-  assert.match(html, /id="liveAnnounce" class="visually-hidden" role="status"/);
-  assert.match(html, /id="gameAnnounce" class="visually-hidden" role="status"/);
-});
 
 test('N51 re-check: a shared timeline promise resolving after the popup switched games touches nothing of the new game', async () => {
   const tlA = deferred();
