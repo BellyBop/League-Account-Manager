@@ -12,11 +12,12 @@ import {
   accounts, regions, button, escapeHtml, titleCase, friendlyError, finiteOrNull,
 } from './shared.js';
 import { todayBadge } from './today.js';
+import { isTagFiltered, toggleTagFilter } from './filters.js';
+import { openGameModal } from './gameDetails.js';
 import {
-  cardsEl, sortBy, activeAccountStatus, render, isTagFiltered, toggleTagFilter,
-  openCollectionModal, queueName, refreshOne, signInAccount, copyAccountPassword,
-  timeAgo, rankLabel, lpDeltaQueueName, deleteAccount, openAccountModal,
-  APEX_TIERS, accountTags, tagChip, openGameModal, makeKeyboardClickable,
+  cardsEl, sortBy, activeAccountStatus, render, openCollectionModal, queueName,
+  refreshOne, signInAccount, copyAccountPassword, timeAgo, rankLabel, lpDeltaQueueName,
+  deleteAccount, openAccountModal, APEX_TIERS, accountTags, tagChip, makeKeyboardClickable,
 } from '../renderer.js';
 
 // Id of the card being dragged (see wireCardDragAndDrop), null otherwise.

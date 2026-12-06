@@ -440,7 +440,10 @@ describe('features: CSV, playtime and settings edge cases', () => {
 
   test('every key the renderer sends through saveSettings is accepted by settings:save', () => {
     wipe();
-    const src = fs.readFileSync(fromRoot('src/renderer.js'), 'utf8');
+    // The entry plus every feature module (settings code lives in src/renderer/).
+    const moduleDir = fromRoot('src/renderer');
+    const src = [fromRoot('src/renderer.js'), ...fs.readdirSync(moduleDir).filter((f) => f.endsWith('.js')).sort()
+      .map((f) => path.join(moduleDir, f))].map((f) => fs.readFileSync(f, 'utf8')).join('\n');
     const keys = new Set();
     for (const m of src.matchAll(/window\.api\.saveSettings\(\{([^}]*)\}\)/g)) {
       for (const k of m[1].split(',')) keys.add(k.split(':')[0].trim());
@@ -461,6 +464,7 @@ describe('features: CSV, playtime and settings edge cases', () => {
       invoke(ch.SETTINGS_SAVE, { [k]: sample[k] });
       assert.deepEqual(store.getSettings()[k], sample[k], `settings:save dropped "${k}"`);
     }
-    assert.ok(keys.size >= 12, `found ${keys.size} keys`);
+    // Every sample key must still be found, so the scan can't silently shrink.
+    assert.deepEqual([...keys].sort(), Object.keys(sample).sort());
   });
 });
