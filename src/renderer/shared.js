@@ -67,3 +67,10 @@ export function friendlyError(code) {
       return code || 'Something went wrong.';
   }
 }
+
+// Stored numbers end up inside innerHTML (cards, Today strip), and a stored
+// account can come from a backup file — so anything that isn't a real number
+// becomes null/0 here rather than being interpolated as-is.
+export function finiteOrNull(v) {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+}
