@@ -25,3 +25,6 @@ skills-lock.json
 
 # Manual account-backup exports (contain real account credentials)
 league-acc-manager-backup-*.json
+
+# Local issue tracker (tickets, specs) — never published
+.scratch/
