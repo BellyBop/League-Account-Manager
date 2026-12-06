@@ -13,7 +13,7 @@ const { stubModule, fromRoot } = require('./helpers/stubs');
 
 let pageImpl = async () => { throw new Error('fetchMatchPage not stubbed for this test'); };
 const pageCalls = [];
-stubModule(fromRoot('riot.js'), {
+stubModule(fromRoot('lib/riotApi.js'), {
   fetchMatchPage: (opts) => {
     pageCalls.push({ start: opts.start, count: opts.count });
     return pageImpl(opts);
@@ -42,7 +42,7 @@ function setup(t) {
 
 // Serves a newest-first history page by page; ids in `fail` (a Set, or a
 // function of the call number) are dropped from the details but still count
-// toward requestedCount, exactly like riot.js getMatchDetails/fetchMatchPage.
+// toward requestedCount, exactly like lib/riotApi.js getMatchDetails/fetchMatchPage.
 function history(list, fail) {
   let call = 0;
   return async ({ start, count }) => {

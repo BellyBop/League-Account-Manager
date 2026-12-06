@@ -174,8 +174,8 @@ data automatically; use **↻** to refresh.
 - `lib/` — domain logic: storage, rank math, match history, goals, notifications,
   mastery, backups, tags, CSV export, tray, auto-update, the live game view, and the
   local League Client (LCU) / Riot Client integration (collections, honor, penalties)
-- `riot.js` — all outbound Riot API calls and region routing; the API key never leaves
-  the main process
+  - `lib/riotApi.js` — all outbound Riot API calls and region routing; the API key
+    never leaves the main process
 - `preload.js` — the sandboxed bridge between the UI and the main process
 - `src/` — the UI (`index.html`, `styles.css`, `renderer.js`); plain script, no bundler
 - `test/` — `node:test` suite (`npm test`); no network, and never touches your real data

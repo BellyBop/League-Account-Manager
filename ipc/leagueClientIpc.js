@@ -4,10 +4,9 @@ const { ipcMain } = require('electron');
 const channels = require('../ipcChannels');
 const { getCurrentSummoner } = require('../lib/leagueClientApi');
 const { getAccounts, saveAccounts } = require('../lib/store');
-const { saveEogDebugSnapshot } = require('../lib/eogDebug');
 const { recordLpDelta } = require('../lib/lpLog');
 const { isLivePhase, resetLiveGameCache } = require('../lib/liveGame');
-const { getDDragonVersion, getChampionIdSet, profileIconUrl } = require('../riot');
+const { getDDragonVersion, getChampionIdSet, profileIconUrl } = require('../lib/riotApi');
 
 // Content-equality for a persisted inventory (ignores fetchedAt) — used to skip
 // rewriting accounts.json on every poll when nothing actually changed.
@@ -105,8 +104,6 @@ function registerLeagueClientIpc() {
         // Non-fatal — the widget just shows no icon.
       }
     }
-
-    if (summoner.eogStats) saveEogDebugSnapshot(summoner.eogStats);
 
     const standingInfo = persistStanding(summoner.standing, matched);
 

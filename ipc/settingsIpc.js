@@ -16,7 +16,7 @@ const { applyAutoCheckSetting } = require('../lib/updater');
 // generic get/save pair.
 //
 // The Riot API key is the same: it's only ever used here in the main process
-// (riot.js), so the renderer just gets whether one is saved, whether it looks
+// (lib/riotApi.js), so the renderer just gets whether one is saved, whether it looks
 // like a Riot key, and its last 4 characters to recognise it by. A new key
 // can be written through settings:save but never read back.
 function sanitizeSettingsForRenderer(settings) {

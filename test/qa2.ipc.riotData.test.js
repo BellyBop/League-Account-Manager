@@ -27,13 +27,12 @@ const riotFake = {
   profileIconUrl: (v, id) => `icon-${v}-${id}`,
   computeMasteryWidget: async () => ({}),
 };
-stubModule(fromRoot('riot.js'), riotFake);
+stubModule(fromRoot('lib/riotApi.js'), riotFake);
 const lcuFake = { next: { signedIn: false } };
 stubModule(fromRoot('lib/leagueClientApi.js'), {
   getCurrentSummoner: async () => lcuFake.next,
   closeLeagueClient: async () => ({ ok: true }),
 });
-stubModule(fromRoot('lib/eogDebug.js'), { saveEogDebugSnapshot: () => {}, appendPhaseTrace: () => {} });
 
 const ch = require('../ipcChannels');
 const store = require('../lib/store');

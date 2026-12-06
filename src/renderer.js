@@ -213,7 +213,7 @@ function keyLooksMissing() {
 // Rendering
 // ---------------------------------------------------------------------------
 // The queues the filter panel and rank sorts cover — keys match the rank
-// fields on account.cache (see riot.js's fetchAccountData).
+// fields on account.cache (see lib/riotApi.js's fetchAccountData).
 const RANK_QUEUES = [
   { key: 'solo', label: 'Solo/Duo' },
   { key: 'flex', label: 'Flex' },
@@ -3813,7 +3813,7 @@ function friendlyError(code) {
     default:
       // A malformed cached puuid causes this (Riot 400s "Exception decrypting
       // <puuid>" on every by-puuid call) — the app already re-resolves and
-      // retries once automatically (see fetchAccountData in riot.js), so this
+      // retries once automatically (see fetchAccountData in lib/riotApi.js), so this
       // only ever reaches the UI if that retry also failed.
       if (code && /exception decrypting/i.test(code)) {
         return 'Riot API hiccup resolving this account — wait a moment and refresh again.';

@@ -21,7 +21,7 @@ stubModule(fromRoot('lib/leagueClientApi.js'), { getCurrentSummoner: async () =>
 const pageCalls = [];
 let pageImpl = async () => ({ matches: [], requestedCount: 0 });
 let accountDataImpl = async () => { throw new Error('not stubbed'); };
-stubModule(fromRoot('riot.js'), {
+stubModule(fromRoot('lib/riotApi.js'), {
   REGIONS: require('../lib/regions').REGIONS,
   fetchMatchPage: (opts) => { pageCalls.push({ start: opts.start, count: opts.count }); return pageImpl(opts); },
   fetchAccountData: (opts) => accountDataImpl(opts),
