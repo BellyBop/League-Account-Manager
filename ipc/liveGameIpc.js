@@ -10,8 +10,9 @@ const { fetchActiveGame, fetchRankEntries, fetchPuuidByRiotId, getChampionCatalo
 
 function registerLiveGameIpc() {
   // The live game panel under the active-account widget — only ever for the
-  // account signed in on this PC. The region is the tracked account's, or
-  // the default region for an untracked one.
+  // account signed in on this PC. The region is the tracked account's; for
+  // an untracked one it is the client's Region, or the default region when
+  // the client's is unknown.
   ipcMain.handle(channels.LIVE_GAME, async () => {
     try {
       const ctx = await getLiveGameContext();
@@ -23,7 +24,7 @@ function registerLiveGameIpc() {
       // puuid is left out, for the reason above.
       const { riotId, region: clientRegion } = signedInLookup(ctx);
       const tracked = findSignedInAccount(getAccounts(), { riotId, region: clientRegion, alsoCachedName: true });
-      const region = (tracked && tracked.region) || settings.defaultRegion || 'oce';
+      const region = (tracked && tracked.region) || clientRegion || settings.defaultRegion || 'oce';
       // The puuid the Riot API knows this player by, for this API key: the
       // card's (resolved through this key), else looked up by Riot ID.
       let apiPuuid = tracked && tracked.cache && tracked.cache.puuid ? tracked.cache.puuid : null;

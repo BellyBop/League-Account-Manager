@@ -87,7 +87,15 @@ describe('live game IPC', () => {
     assert.deepEqual(sent.active, [['api-resolved-Main', 'na']]);
   });
 
-  test('an untracked account is resolved by Riot ID in the default region', async () => {
+  test("an untracked account is resolved by Riot ID in the client's Region", async () => {
+    store.saveAccounts([]);
+    ctx = { phase: 'InProgress', puuid: 'client-x', gameName: 'Someone', tagLine: 'EUW', region: 'euw' };
+    await invoke(ch.LIVE_GAME);
+    assert.deepEqual(sent.resolved, [['Someone#EUW', 'euw']]);
+    assert.deepEqual(sent.active, [['api-resolved-Someone', 'euw']]);
+  });
+
+  test("an untracked account with the client's Region unknown is resolved in the default region", async () => {
     store.saveAccounts([]);
     ctx = { phase: 'InProgress', puuid: 'client-x', gameName: 'Someone', tagLine: 'EUW' };
     const res = await invoke(ch.LIVE_GAME);
@@ -496,17 +504,20 @@ describe('live game IPC: end to end with a fake League Client and Riot API', () 
     }
   });
 
-  test('an untracked account in another region is looked up on its own platform (the client knows it)',
-    { todo: 'BUG (Low): untracked accounts always use settings.defaultRegion; spectator 404s forever ("Game starting") or ranks come from the wrong platform, ipc/liveGameIpc.js:24' },
-    async () => {
-      store.saveAccounts([]);
-      lcu.me = { puuid: 'client-someone', gameName: 'Someone', tagLine: 'EUW' };
-      lcu.regionLocale = { region: 'EUW', locale: 'en_GB', webRegion: 'euw' };
-      lcu.phase = 'InProgress';
-      spectator.byPuuid['euw:api-someone'] = spectatorGame(3, 420, 'api-someone');
+  test('an untracked account in another region is looked up on its own platform (the client knows it)', async () => {
+    store.saveAccounts([]);
+    lcu.me = { puuid: 'client-someone', gameName: 'Someone', tagLine: 'EUW' };
+    lcu.regionLocale = { region: 'EUW', locale: 'en_GB', webRegion: 'euw' };
+    lcu.phase = 'InProgress';
+    spectator.byPuuid['euw:api-someone'] = spectatorGame(3, 420, 'api-someone');
+    try {
       const view = await invoke(ch.LIVE_GAME);
       assert.equal(view.gameId, 3);
-    });
+      assert.ok(riotCalls.every(([, a]) => a.region === 'euw'));
+    } finally {
+      lcu.regionLocale = { region: 'OC1', locale: 'en_AU', webRegion: 'oce' };
+    }
+  });
 
   // --- QA6 addendum: re-check of the N48 fix (gameId / queue / status reset) ---------
 
