@@ -31,6 +31,7 @@ describe('League Client API', () => {
     rankedFails: false,
     eog: null,
     summoner: { puuid: 'puuid-1', gameName: 'Tester', tagLine: 'OCE', summonerLevel: 30, profileIconId: 1 },
+    regionLocale: null, // /riotclient/region-locale body; null -> 404
     calls: [],
   };
 
@@ -56,6 +57,8 @@ describe('League Client API', () => {
           return lcu.eog ? respond(200, lcu.eog) : respond(404, 'none');
         case '/lol-summoner/v1/current-summoner':
           return respond(200, lcu.summoner);
+        case '/riotclient/region-locale':
+          return lcu.regionLocale ? respond(200, lcu.regionLocale) : respond(404, 'not found');
         default:
           return respond(404, 'not found'); // inventory endpoints etc.
       }
@@ -78,6 +81,7 @@ describe('League Client API', () => {
     lcu.rankedQueue = [];
     lcu.rankedFails = false;
     lcu.eog = null;
+    lcu.regionLocale = null;
     lcu.calls = [];
   }
 
@@ -337,6 +341,24 @@ describe('League Client API', () => {
       assert.ok(!lcu.calls.includes('/lol-honor-v2/v1/profile'), 'League honor is not trusted while logged out');
     } finally {
       lcu.summoner = saved;
+    }
+  });
+
+  test('the signed-in summoner carries the Region of the League Client', async () => {
+    const cases = [
+      [{ region: 'OC1', locale: 'en_AU', webRegion: 'oce' }, 'oce'],
+      [{ region: 'EUW', locale: 'en_GB', webRegion: 'euw' }, 'euw'],
+      [{ region: 'NA', locale: 'en_US' }, 'na'],
+      [{ region: 'LA1', locale: 'es_MX' }, 'lan'],
+      [{ region: 'PBE', locale: 'en_US', webRegion: 'pbe' }, null],
+      [null, null],
+    ];
+    for (const [regionLocale, expected] of cases) {
+      await resetClient();
+      lcu.regionLocale = regionLocale;
+      const res = await getCurrentSummoner(false);
+      assert.equal(res.signedIn, true);
+      assert.equal(res.region, expected, JSON.stringify(regionLocale));
     }
   });
 });

@@ -4,6 +4,7 @@ const { ipcMain } = require('electron');
 const channels = require('../ipcChannels');
 const { getSettings, getAccounts } = require('../lib/store');
 const { getLiveGameContext } = require('../lib/leagueClientApi');
+const { findSignedInAccount } = require('../lib/accountIdentity');
 const { buildLiveView, isLivePhase } = require('../lib/liveGame');
 const { fetchActiveGame, fetchRankEntries, fetchPuuidByRiotId, getChampionCatalogMap, getIconData } = require('../lib/riotApi');
 
@@ -17,10 +18,13 @@ function registerLiveGameIpc() {
       const settings = getSettings();
       // Match the signed-in account to a card by Riot ID, as the active-account
       // widget does — the client's puuid never equals a card's API puuid.
-      const riotId = ctx.gameName && ctx.tagLine ? `${ctx.gameName}#${ctx.tagLine}`.toLowerCase() : null;
-      const tracked = riotId
-        ? getAccounts().find((a) => (a.riotId || '').trim().toLowerCase() === riotId || (a.cache && (a.cache.ign || '').toLowerCase() === riotId))
-        : null;
+      // One Riot ID on two Regions: the client's Region picks the card, and
+      // with that unknown the player is treated as untracked.
+      const tracked = findSignedInAccount(getAccounts(), {
+        riotId: ctx.gameName && ctx.tagLine ? `${ctx.gameName}#${ctx.tagLine}` : null,
+        region: ctx.region || null,
+        alsoCachedName: true,
+      });
       const region = (tracked && tracked.region) || settings.defaultRegion || 'oce';
       // The puuid the Riot API knows this player by, for this API key: the
       // card's (resolved through this key), else looked up by Riot ID.

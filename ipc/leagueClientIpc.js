@@ -5,6 +5,7 @@ const channels = require('../ipcChannels');
 const { getCurrentSummoner } = require('../lib/leagueClientApi');
 const { getAccounts, saveAccounts } = require('../lib/store');
 const { recordLpDelta } = require('../lib/lpLog');
+const { findSignedInAccount } = require('../lib/accountIdentity');
 const { isLivePhase, resetLiveGameCache } = require('../lib/liveGame');
 const { getDDragonVersion, getChampionIdSet, profileIconUrl } = require('../lib/riotApi');
 
@@ -37,18 +38,19 @@ function sameStanding(a, b) {
 // tracked card has that puuid so the warning still shows once the client is
 // closed. Honor is only readable while League is open, so a Riot-Client-only
 // read (League closed / account suspended) keeps the last known honor.
+// `region` is the client's Region (null when unknown), used to pick between
+// cards tracking the same Riot ID on different Regions.
 // Returns { accountId, standing } for the renderer, or null.
-function persistStanding(standing, fallbackAccount) {
+function persistStanding(standing, fallbackAccount, region) {
   if (!standing || !standing.puuid) return null;
   const accounts = getAccounts();
   // Same matching order as the signed-in widget below: puuid, then the
   // caller's already-matched card, then the Riot ID (the usual case — the
   // client's raw puuid differs from the API-key-scoped one cards cache).
-  const ign = standing.riotId ? standing.riotId.trim().toLowerCase() : null;
   const target =
-    accounts.find((a) => a.cache && a.cache.puuid === standing.puuid) ||
+    findSignedInAccount(accounts, { puuid: standing.puuid }) ||
     (fallbackAccount ? accounts.find((a) => a.id === fallbackAccount.id) : null) ||
-    (ign ? accounts.find((a) => (a.riotId || '').trim().toLowerCase() === ign) : null);
+    findSignedInAccount(accounts, { riotId: standing.riotId, region });
   if (!target) return null;
   const previous = target.standing || {};
   const next = {
@@ -74,7 +76,7 @@ function registerLeagueClientIpc() {
     // game always starts from a fresh lookup (see lib/liveGame.js).
     if (!isLivePhase(summoner.phase)) resetLiveGameCache();
     if (!summoner.signedIn) {
-      const standingInfo = persistStanding(summoner.standing, null);
+      const standingInfo = persistStanding(summoner.standing, null, summoner.region || null);
       return {
         signedIn: false,
         gameJustEnded: summoner.gameJustEnded || false,
@@ -89,11 +91,14 @@ function registerLeagueClientIpc() {
     // account that hasn't been successfully refreshed yet (stale/missing
     // cache, e.g. from an expired key) has no puuid to compare against, and
     // would otherwise never match even though it's clearly one of yours.
-    const accounts = getAccounts();
-    const currentIgn = summoner.gameName && summoner.tagLine ? `${summoner.gameName}#${summoner.tagLine}`.toLowerCase() : null;
-    const matched =
-      accounts.find((a) => a.cache && a.cache.puuid === summoner.puuid) ||
-      (currentIgn ? accounts.find((a) => (a.riotId || '').trim().toLowerCase() === currentIgn) : null);
+    // With one Riot ID tracked on two Regions, the client's Region decides;
+    // unknown Region -> no match, so nothing is saved to the wrong card.
+    const region = summoner.region || null;
+    const matched = findSignedInAccount(getAccounts(), {
+      puuid: summoner.puuid,
+      riotId: summoner.gameName && summoner.tagLine ? `${summoner.gameName}#${summoner.tagLine}` : null,
+      region,
+    });
 
     let profileIcon = null;
     if (summoner.profileIconId != null) {
@@ -105,7 +110,7 @@ function registerLeagueClientIpc() {
       }
     }
 
-    const standingInfo = persistStanding(summoner.standing, matched);
+    const standingInfo = persistStanding(summoner.standing, matched, region);
 
     // Blue Essence / RP / champions owned — only knowable from the local
     // client, so it's only ever for the signed-in account. The client's owned

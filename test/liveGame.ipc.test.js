@@ -66,6 +66,27 @@ describe('live game IPC', () => {
     assert.deepEqual(sent.resolved, [], 'no lookup needed');
   });
 
+  test('same Riot ID on two Regions: the card for the client\'s Region is used', async () => {
+    store.saveAccounts([
+      { id: 'euw', riotId: 'Main#EUW', region: 'euw', cache: { puuid: 'api-euw' } },
+      { id: 'na', riotId: 'Main#EUW', region: 'na', cache: { puuid: 'api-na' } },
+    ]);
+    ctx = { phase: 'InProgress', puuid: 'client-main', gameName: 'Main', tagLine: 'EUW', region: 'na' };
+    await invoke(ch.LIVE_GAME);
+    assert.deepEqual(sent.active, [['api-na', 'na']]);
+  });
+
+  test('same Riot ID on two Regions and the client\'s Region unknown: neither card\'s puuid is used', async () => {
+    store.saveAccounts([
+      { id: 'euw', riotId: 'Main#EUW', region: 'euw', cache: { puuid: 'api-euw' } },
+      { id: 'na', riotId: 'Main#EUW', region: 'oce', cache: { puuid: 'api-oce' } },
+    ]);
+    ctx = { phase: 'InProgress', puuid: 'client-main', gameName: 'Main', tagLine: 'EUW', region: null };
+    await invoke(ch.LIVE_GAME);
+    assert.deepEqual(sent.resolved, [['Main#EUW', 'na']], 'looked up afresh in the default region');
+    assert.deepEqual(sent.active, [['api-resolved-Main', 'na']]);
+  });
+
   test('an untracked account is resolved by Riot ID in the default region', async () => {
     store.saveAccounts([]);
     ctx = { phase: 'InProgress', puuid: 'client-x', gameName: 'Someone', tagLine: 'EUW' };
@@ -456,6 +477,23 @@ describe('live game IPC: end to end with a fake League Client and Riot API', () 
     assert.equal(view.gameId, 1);
     assert.equal(riotCalls.filter(([k]) => k === 'account').length, 0, 'card matched: no account-v1 lookup');
     assert.ok(riotCalls.every(([, a]) => a.region === 'oce'));
+  });
+
+  test('one Riot ID tracked on two Regions: the panel uses the card for the League Client\'s Region', async () => {
+    store.saveAccounts([
+      { id: 'oce', riotId: 'Belly腹#999', region: 'oce', cache: { puuid: 'api-me' } },
+      { id: 'euw', riotId: 'Belly腹#999', region: 'euw', cache: { puuid: 'api-me-euw' } },
+    ]);
+    lcu.regionLocale = { region: 'EUW', locale: 'en_GB', webRegion: 'euw' };
+    lcu.phase = 'InProgress';
+    spectator.byPuuid['euw:api-me-euw'] = spectatorGame(4, 420, 'api-me-euw');
+    try {
+      const view = await invoke(ch.LIVE_GAME);
+      assert.equal(view.gameId, 4);
+      assert.ok(riotCalls.every(([, a]) => a.region === 'euw'));
+    } finally {
+      lcu.regionLocale = { region: 'OC1', locale: 'en_AU', webRegion: 'oce' };
+    }
   });
 
   test('an untracked account in another region is looked up on its own platform (the client knows it)',

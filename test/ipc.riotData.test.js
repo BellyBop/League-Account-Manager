@@ -216,6 +216,62 @@ describe('riot-data IPC', () => {
       assert.equal(store.getAccounts()[0].lpLog.length, 1);
     });
 
+    // One Riot ID tracked on two Regions: client data goes to the card for
+    // the client's Region, and to neither when that Region is unknown.
+    const twoRegions = () => {
+      store.saveSettings({ ...store.getSettings(), apiKey: 'RGAPI-k' });
+      store.saveAccounts([
+        { id: 'euw', accountType: 'Main', riotId: 'Main#EUW', region: 'euw', cache: null },
+        { id: 'na', accountType: 'Smurf', riotId: 'main #euw', region: 'na', cache: null },
+      ]);
+    };
+    const twoRegionStatus = (region) => ({
+      signedIn: true, puuid: 'raw-client', gameName: 'Main', tagLine: 'EUW', region, gameJustEnded: true, lpDelta: delta,
+      inventory: { blueEssence: 100, riotPoints: 0, ownedChampionIds: [1], ownedSkins: [], fetchedAt: NOW },
+      standing: { puuid: 'raw-client', riotId: 'Main#EUW', honorLevel: 4, honorCheckpoint: 0, rewardsLocked: false, restrictions: [], restrictionsKnown: true, fetchedAt: NOW },
+    });
+    const byId = () => Object.fromEntries(store.getAccounts().map((a) => [a.id, a]));
+
+    await t.test('same Riot ID on two Regions: inventory, honor and LP go to the card for the client\'s Region only', async (t) => {
+      reset(t);
+      twoRegions();
+      lcuFake.next = twoRegionStatus('na');
+      const res = await invoke(ch.LEAGUE_CLIENT_STATUS);
+      assert.equal(res.matchedAccountId, 'na');
+      assert.equal(res.standingAccountId, 'na');
+      const { euw, na } = byId();
+      assert.equal(na.inventory.blueEssence, 100);
+      assert.equal(na.standing.honorLevel, 4);
+      assert.equal(na.lpLog.length, 1);
+      assert.equal(euw.inventory, undefined);
+      assert.equal(euw.standing, undefined);
+      assert.equal(euw.lpLog, undefined);
+    });
+
+    await t.test('same Riot ID on two Regions and the client\'s Region unknown: nothing is saved to either', async (t) => {
+      reset(t);
+      twoRegions();
+      lcuFake.next = twoRegionStatus(null);
+      const res = await invoke(ch.LEAGUE_CLIENT_STATUS);
+      assert.equal(res.matchedAccountId, null);
+      assert.equal(res.standingAccountId, null);
+      for (const a of store.getAccounts()) {
+        assert.equal(a.inventory, undefined, a.id);
+        assert.equal(a.standing, undefined, a.id);
+        assert.equal(a.lpLog, undefined, a.id);
+      }
+    });
+
+    await t.test('one card matching the Riot ID still gets the data, whatever the client\'s Region', async (t) => {
+      reset(t);
+      seed();
+      lcuFake.next = { ...twoRegionStatus('euw'), gameName: 'A', tagLine: '1', standing: { ...twoRegionStatus('euw').standing, riotId: 'A#1' } };
+      const res = await invoke(ch.LEAGUE_CLIENT_STATUS);
+      assert.equal(res.matchedAccountId, 'a1');
+      assert.equal(res.standingAccountId, 'a1');
+      assert.equal(store.getAccounts()[0].lpLog.length, 1);
+    });
+
     await t.test('an untracked account gets nothing written', async (t) => {
       reset(t);
       seed();
