@@ -179,13 +179,34 @@ data automatically; use **↻** to refresh.
 - `preload.js` — the sandboxed bridge between the UI and the main process
 - `src/` — the UI (`index.html`, `styles.css`), as native ES modules with no bundler
   - `src/renderer.js` — the entry module (`<script type="module">`): init, event
-    wiring, the account modal and the Signed-in Account widget
-  - `src/renderer/*.js` — one module per feature (`cards`, `today`, `filters`, `find`,
-    `settings`, `gameDetails`, `liveGame`), plus `shared.js` for shared state and
-    leaf helpers
+    wiring, the account modal (with the focus and close handling every modal shares)
+    and the Signed-in Account widget
+  - `src/renderer/*.js` — one module per feature. No feature module imports the entry;
+    the few entry functions features call (open the account modal, redraw or refresh
+    the Signed-in Account widget) are handed over in `entryActions` in `shared.js`
+    - `shared.js` — shared state (the Accounts, settings, Regions, the sort, the
+      Signed-in Account status, the API key state), each changed through its setter,
+      plus leaf helpers and the readable error messages
+    - `accountList.js` — draws the Account list in filter and sort order, and the
+      roster distribution
+    - `cards.js` — one card per Account, drag-to-reorder, notes drafts
+    - `accountActions.js` — refresh, sign in, copy password, delete with Undo
+    - `today.js` — the Today strip on each card
+    - `filters.js` — search, type, rank and tag filters
+    - `find.js` — find a champion or skin across Accounts
+    - `collection.js` — the champion catalog and the owned-collection modal
+    - `mastery.js` — the mastery widget
+    - `gameDetails.js` — the game details popup
+    - `liveGame.js` — the live game panel
+    - `settings.js` — the Settings modal, Appearance, compact view and zoom
+    - `backup.js` — backup export and restore, cloud backup, the backup passphrase,
+      CSV export
 - `test/` — `node:test` suite (`npm test`); no network, and never touches your real data
   - `test/*.test.js` — main-process tests (IPC handlers against a temp data folder, `lib/`)
-  - `test/renderer/` — UI tests, which load the renderer modules into a `vm` with a fake DOM
+  - `test/renderer/` — UI tests, which load the renderer modules into a `vm` with a fake
+    DOM: a `<module>.test.js` for most renderer modules, `misc.test.js` for the entry and the
+    shared helpers, `accountIdentity` and `accountType` for those rules across modules,
+    and `fakeDom` and `moduleGraph` for the test helpers themselves
   - `test/helpers/` — shared test helpers: the Electron stub, the fake DOM and the
     renderer loader
 
