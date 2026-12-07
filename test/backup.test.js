@@ -45,7 +45,7 @@ describe('backup: local and cloud backup / restore', () => {
     await t.test('without a passphrase: strips cache, inventory and the machine-bound password', () => {
       seedAccounts();
       const payload = backup.buildBackupPayload(null);
-      assert.equal(payload.version, 1);
+      assert.equal(payload.version, 2);
       assert.equal(payload.passwordsIncluded, false);
       assert.equal(payload.defaultRegion, 'oce');
       for (const a of payload.accounts) {

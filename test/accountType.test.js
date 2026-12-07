@@ -93,16 +93,42 @@ describe('Account Type (main process)', () => {
     });
   }
 
-  test('a new backup carries accountType, never label, even from an old-shape store', async () => {
-    seed([{ id: 'a', label: 'Main', riotId: 'A#1', region: 'oce' }]);
+  // Releases up to 1.6.1 read only `label` and never check `version`, so a
+  // new backup also carries the Account Type as `label` for them.
+  test('a new backup is format version 2 and carries the Account Type as accountType and as label', async () => {
+    seed([{ id: 'a', label: 'Main', riotId: 'A#1', region: 'oce' }, { id: 'b', accountType: 'Duo & Flex', riotId: 'B#1', region: 'oce' }]);
     const file = path.join(userDataDir, 'export.json');
     dialogQueue.save.push({ canceled: false, filePath: file });
 
     assert.equal((await invoke(ch.BACKUP_EXPORT)).ok, true);
-    const [a] = JSON.parse(fs.readFileSync(file, 'utf8')).accounts;
-    assert.equal(a.accountType, 'Main');
-    assert.ok(!('label' in a));
+    const payload = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(payload.version, 2);
+    assert.deepEqual(payload.accounts.map((a) => [a.accountType, a.label]), [['Main', 'Main'], ['Duo & Flex', 'Duo & Flex']]);
   });
+
+  for (const [name, channel, envelope] of restoreCases) {
+    test(`${name} restore refuses a backup made by a newer format version, and changes nothing`, async () => {
+      store.saveAccounts([{ id: 'keep', accountType: 'Main', riotId: 'Keep#1', region: 'oce' }]);
+      const before = fs.readFileSync(store.accountsPath(), 'utf8');
+      const file = path.join(userDataDir, `${name}-future.json`);
+      fs.writeFileSync(file, JSON.stringify({ ...envelope, version: 3, accounts: backupAccounts }));
+      dialogQueue.open.push({ canceled: false, filePaths: [file] });
+
+      const res = await invoke(channel, {});
+      assert.deepEqual(res, { ok: false, error: 'NEWER_BACKUP_VERSION' });
+      assert.equal(fs.readFileSync(store.accountsPath(), 'utf8'), before);
+    });
+
+    test(`${name} restore reads a version 2 backup`, async () => {
+      const file = path.join(userDataDir, `${name}-v2.json`);
+      fs.writeFileSync(file, JSON.stringify({ ...envelope, version: 2, accounts: [{ id: 'v2', accountType: 'Main', label: 'Main', riotId: 'V#2', region: 'oce' }] }));
+      dialogQueue.open.push({ canceled: false, filePaths: [file] });
+
+      assert.equal((await invoke(channel, {})).ok, true);
+      assert.equal(invoke(ch.ACCOUNTS_GET)[0].accountType, 'Main');
+      assert.ok(readStored().every((a) => !('label' in a)));
+    });
+  }
 
   test('add defaults Account Type to Smurf; add and update set accountType, never label', () => {
     const [plain] = invoke(ch.ACCOUNTS_ADD, { riotId: 'P#1', region: 'oce' }).accounts;

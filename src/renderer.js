@@ -897,6 +897,7 @@ async function importBackup() {
   if (!result.ok) {
     const messages = {
       BAD_PASSPHRASE: 'Wrong passphrase — nothing was restored, try again.',
+      NEWER_BACKUP_VERSION: 'This backup was made by a newer version of the app. Update the app to restore it; nothing was changed.',
       SNAPSHOT_FAILED: "Restore cancelled: couldn't safely save a copy of your current accounts first, so nothing was touched. Try again, or check disk space/permissions.",
     };
     if (result.error !== 'CANCELED') alert(messages[result.error] || `Restore failed: ${result.error}`);
@@ -1176,6 +1177,7 @@ async function cloudRestore() {
     const messages = {
       BAD_FILE: "That doesn't look like a cloud backup file.",
       BAD_PASSPHRASE: 'Wrong passphrase — nothing was restored, try again.',
+      NEWER_BACKUP_VERSION: 'This backup was made by a newer version of the app. Update the app to restore it; nothing was changed.',
       SNAPSHOT_FAILED: "Restore cancelled: couldn't safely save a copy of your current accounts first, so nothing was touched. Try again, or check disk space/permissions.",
     };
     if (result.error !== 'CANCELED') alert(messages[result.error] || `Restore failed: ${result.error}`);

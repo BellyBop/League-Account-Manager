@@ -10,6 +10,7 @@ const {
   buildBackupPayload,
   localBackupTargetDir,
   normalizeRestoredAccounts,
+  backupVersionRefusal,
   snapshotBeforeRestore,
   undoLastRestore,
   decryptCachedPassphrase,
@@ -110,6 +111,8 @@ function registerBackupIpc() {
       return { ok: false, error: 'BAD_FILE' };
     }
     if (!parsed || !Array.isArray(parsed.accounts)) return { ok: false, error: 'BAD_FILE' };
+    const versionRefusal = backupVersionRefusal(parsed);
+    if (versionRefusal) return { ok: false, error: versionRefusal };
 
     const resolver = createPasswordResolver(parsed.accounts, passphrase);
     if (resolver.error) return { ok: false, error: resolver.error };

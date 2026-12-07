@@ -5,7 +5,7 @@ const { ipcMain, BrowserWindow, dialog, shell } = require('electron');
 const channels = require('../ipcChannels');
 const { isKnownRegion } = require('../lib/regions');
 const { getSettings, saveSettings, saveAccounts, settingsPath, writeJson } = require('../lib/store');
-const { normalizeRestoredAccounts, snapshotBeforeRestore, createPasswordResolver, decryptCachedPassphrase } = require('../lib/backup');
+const { normalizeRestoredAccounts, backupVersionRefusal, snapshotBeforeRestore, createPasswordResolver, decryptCachedPassphrase } = require('../lib/backup');
 const { CLOUD_BACKUP_KIND, writeCloudBackupNow } = require('../lib/cloudBackup');
 
 function registerCloudBackupIpc() {
@@ -76,6 +76,8 @@ function registerCloudBackupIpc() {
     if (!parsed || parsed.kind !== CLOUD_BACKUP_KIND || !Array.isArray(parsed.accounts)) {
       return { ok: false, error: 'BAD_FILE' };
     }
+    const versionRefusal = backupVersionRefusal(parsed);
+    if (versionRefusal) return { ok: false, error: versionRefusal };
 
     const resolver = createPasswordResolver(parsed.accounts, passphrase);
     if (resolver.error) return { ok: false, error: resolver.error };
