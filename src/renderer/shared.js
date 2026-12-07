@@ -90,6 +90,14 @@ export function friendlyError(code) {
       return 'An Account with this Riot ID and Region is already tracked.';
     case 'UNDO_EXPIRED':
       return 'Too late to undo: the deleted Account is gone.';
+    case 'BAD_FILE':
+      return "That doesn't look like a backup file.";
+    case 'BAD_PASSPHRASE':
+      return 'Wrong passphrase — nothing was restored, try again.';
+    case 'NEWER_BACKUP_VERSION':
+      return 'This backup was made by a newer version of the app. Update the app to restore it; nothing was changed.';
+    case 'SNAPSHOT_FAILED':
+      return "Restore cancelled: couldn't safely save a copy of your current accounts first, so nothing was touched. Try again, or check disk space/permissions.";
     case 'RATE_LIMITED':
       return 'Rate limited by Riot. Wait a moment and refresh again.';
     case 'TIMEOUT':

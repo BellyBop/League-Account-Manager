@@ -2,6 +2,9 @@
 // immediate-persist backup toggles) and the live Appearance pickers.
 
 import { el, accounts, settings, setSettings, appVersion, setKeyKnownGood, entryActions } from './shared.js';
+import {
+  updateBackupPassphraseUI, updateBackupStatusHints, setBackupPassphrase, updateCloudBackupUI, updateLocalFolderUI,
+} from './backup.js';
 
 // --- Appearance ---------------------------------------------------------------
 // Must match ACCENT_COLORS / THEMES in ipc/settingsIpc.js and the
@@ -87,9 +90,9 @@ export function openSettings() {
   el('fieldLocalIncludePasswords').checked = !!settings.localBackupIncludePasswords;
   el('fieldCloudBackupEnabled').checked = !!settings.cloudBackupEnabled;
   el('fieldCloudIncludePasswords').checked = !!settings.cloudBackupIncludePasswords;
-  entryActions.updateBackupPassphraseUI();
-  entryActions.updateLocalFolderUI();
-  entryActions.updateCloudBackupUI();
+  updateBackupPassphraseUI();
+  updateLocalFolderUI();
+  updateCloudBackupUI();
   el('settingsVersion').textContent = appVersion ? `Version ${appVersion} · ` : '';
   el('updateCheckResult').textContent = '';
   el('settingsModal').classList.remove('hidden');
@@ -116,7 +119,7 @@ export async function toggleCloudBackupEnabled(checked) {
     return;
   }
   setSettings(await window.api.saveSettings({ cloudBackupEnabled: checked }));
-  entryActions.updateCloudBackupUI();
+  updateCloudBackupUI();
 }
 
 // Local and cloud "include passwords" toggles both gate on the same shared
@@ -124,27 +127,27 @@ export async function toggleCloudBackupEnabled(checked) {
 // set it if it isn't already, same immediate-persist reasoning as above.
 export async function toggleLocalIncludePasswords(checked) {
   if (checked && !settings.backupPassphraseSet) {
-    await entryActions.setBackupPassphrase();
+    await setBackupPassphrase();
     if (!settings.backupPassphraseSet) {
       el('fieldLocalIncludePasswords').checked = false;
       return;
     }
   }
   setSettings(await window.api.saveSettings({ localBackupIncludePasswords: checked }));
-  entryActions.updateBackupStatusHints();
+  updateBackupStatusHints();
 }
 
 export async function toggleCloudIncludePasswords(checked) {
   if (checked && !settings.backupPassphraseSet) {
-    await entryActions.setBackupPassphrase();
+    await setBackupPassphrase();
     if (!settings.backupPassphraseSet) {
       el('fieldCloudIncludePasswords').checked = false;
       return; // passphrase setup was cancelled/failed — leave the setting off
     }
   }
   setSettings(await window.api.saveSettings({ cloudBackupIncludePasswords: checked }));
-  entryActions.updateCloudBackupUI();
-  entryActions.updateBackupStatusHints();
+  updateCloudBackupUI();
+  updateBackupStatusHints();
 }
 
 export async function saveSettings() {

@@ -3,21 +3,18 @@
 const fs = require('fs');
 const { ipcMain, BrowserWindow, dialog, shell } = require('electron');
 const channels = require('../ipcChannels');
-const { isKnownRegion } = require('../lib/regions');
-const { getSettings, saveSettings, getAccounts, saveAccounts, writeJson, settingsPath } = require('../lib/store');
+const { getSettings, saveSettings, getAccounts, writeJson } = require('../lib/store');
 const { buildAccountsCsv } = require('../lib/csvExport');
 const {
   buildBackupPayload,
   localBackupTargetDir,
-  normalizeRestoredAccounts,
-  backupVersionRefusal,
+  restoreBackupFile,
   snapshotBeforeRestore,
   undoLastRestore,
   decryptCachedPassphrase,
   setBackupPassphrase,
   clearBackupPassphrase,
   verifyPassphrase,
-  createPasswordResolver,
 } = require('../lib/backup');
 const { todayKey } = require('../lib/rank');
 
@@ -104,41 +101,7 @@ function registerBackupIpc() {
     });
     if (canceled || !filePaths[0]) return { ok: false, error: 'CANCELED' };
 
-    let parsed;
-    try {
-      parsed = JSON.parse(fs.readFileSync(filePaths[0], 'utf8'));
-    } catch (e) {
-      return { ok: false, error: 'BAD_FILE' };
-    }
-    if (!parsed || !Array.isArray(parsed.accounts)) return { ok: false, error: 'BAD_FILE' };
-    const versionRefusal = backupVersionRefusal(parsed);
-    if (versionRefusal) return { ok: false, error: versionRefusal };
-
-    const resolver = createPasswordResolver(parsed.accounts, passphrase);
-    if (resolver.error) return { ok: false, error: resolver.error };
-
-    // Restoring fully replaces accounts.json — take an undo-able snapshot of
-    // what's there right now first. Only a real failure to snapshot existing
-    // data aborts the restore; NOTHING_TO_PROTECT (no accounts.json yet)
-    // just means there's nothing this restore could be destroying.
-    const snapshot = snapshotBeforeRestore();
-    if (!snapshot.ok && snapshot.reason === 'SNAPSHOT_FAILED') {
-      return { ok: false, error: 'SNAPSHOT_FAILED' };
-    }
-
-    const restored = normalizeRestoredAccounts(parsed.accounts, { resolvePassword: resolver.resolvePassword });
-    saveAccounts(restored);
-
-    if (isKnownRegion(parsed.defaultRegion)) {
-      writeJson(settingsPath(), { ...getSettings(), defaultRegion: parsed.defaultRegion });
-    }
-
-    return {
-      ok: true,
-      count: restored.length,
-      passwordsAvailable: Boolean(parsed.passwordsIncluded),
-      passwordsRestored: resolver.wasAnyPasswordRestored(),
-    };
+    return restoreBackupFile(filePaths[0], { passphrase });
   });
 
   // Puts accounts.json back exactly as it was right before the most recent
