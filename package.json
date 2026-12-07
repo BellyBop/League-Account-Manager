@@ -24,7 +24,6 @@
       "main.js",
       "preload.js",
       "ipcChannels.js",
-      "riot.js",
       "ipc/**/*",
       "lib/**/*",
       "src/**/*",

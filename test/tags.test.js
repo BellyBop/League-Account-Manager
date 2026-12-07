@@ -46,7 +46,7 @@ test('normalizeTags', async (t) => {
 });
 
 test('accounts:add / accounts:update store normalised tags', () => {
-  const [added] = invoke(ch.ACCOUNTS_ADD, { riotId: 'A#1', tags: [' flex only ', 'Flex Only', 'duo'] });
+  const [added] = invoke(ch.ACCOUNTS_ADD, { riotId: 'A#1', tags: [' flex only ', 'Flex Only', 'duo'] }).accounts;
   assert.deepEqual(added.tags, ['flex only', 'duo']);
 
   invoke(ch.ACCOUNTS_UPDATE, { id: added.id, changes: { tags: ['fresh 30', 7, ''] } });
@@ -62,7 +62,7 @@ test('accounts:add / accounts:update store normalised tags', () => {
 });
 
 test('accounts:add with no tags gives an empty list', () => {
-  const [added] = invoke(ch.ACCOUNTS_ADD, { riotId: 'A#1' });
+  const [added] = invoke(ch.ACCOUNTS_ADD, { riotId: 'A#1' }).accounts;
   assert.deepEqual(added.tags, []);
 });
 

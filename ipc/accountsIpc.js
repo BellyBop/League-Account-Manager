@@ -9,15 +9,18 @@ const { isKnownTier, isKnownDivision } = require('../lib/rank');
 const { setAccountGoal, clearAccountGoal, computeGoalProgress } = require('../lib/goals');
 const { computeNetLpToday } = require('../lib/lpLog');
 const { encryptPassword, decryptPassword, sanitizeAccount } = require('../lib/accountSecrets');
+const { identityKey, identityRefusal, duplicateRefusal } = require('../lib/accountIdentity');
+const { DEFAULT_ACCOUNT_TYPE } = require('../lib/constants');
 
 const CLIPBOARD_CLEAR_DELAY_MS = 30 * 1000;
 const UNDO_DELETE_WINDOW_MS = 60 * 1000;
 
 // The renderer is treated as untrusted input: only these fields can be set
-// through accounts:add / accounts:update, and only as the right type.
+// through accounts:add / accounts:update, and only as the right type. Both
+// answer { ok: true, accounts } or, when refused, { ok: false, error }.
 // Everything else on an account (cache, encryptedPassword, lpLog, id, ...)
 // is owned by the main process and changed only through its own handler.
-const EDITABLE_STRING_FIELDS = ['label', 'riotId', 'email', 'loginUsername', 'notes'];
+const EDITABLE_STRING_FIELDS = ['accountType', 'riotId', 'email', 'loginUsername', 'notes'];
 const MAX_FIELD_LENGTH = { notes: 20000, default: 200 };
 
 function cleanAccountChanges(changes) {
@@ -69,9 +72,9 @@ function registerAccountsIpc() {
     const accounts = getAccounts();
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const fields = cleanAccountChanges(account);
-    accounts.push({
+    const added = {
       id,
-      label: fields.label || 'Smurf',
+      accountType: fields.accountType || DEFAULT_ACCOUNT_TYPE,
       riotId: fields.riotId || '',
       region: fields.region || getSettings().defaultRegion || 'oce',
       email: fields.email || '',
@@ -79,9 +82,12 @@ function registerAccountsIpc() {
       notes: fields.notes || '',
       tags: fields.tags || [],
       cache: null,
-    });
+    };
+    const refusal = identityRefusal(accounts, added);
+    if (refusal) return { ok: false, error: refusal };
+    accounts.push(added);
     saveAccounts(accounts);
-    return accounts.map(sanitizeAccount);
+    return { ok: true, accounts: accounts.map(sanitizeAccount) };
   });
 
   ipcMain.handle(channels.ACCOUNTS_UPDATE, (_e, { id, changes } = {}) => {
@@ -89,10 +95,20 @@ function registerAccountsIpc() {
     const idx = accounts.findIndex((a) => a.id === id);
     const clean = cleanAccountChanges(changes);
     if (idx !== -1 && Object.keys(clean).length) {
-      accounts[idx] = { ...accounts[idx], ...clean };
+      const merged = { ...accounts[idx], ...clean };
+      // An edit that keeps the Identity Key is never refused as a duplicate,
+      // so Accounts already stored as duplicates stay editable. The empty
+      // Riot ID rule applies only when the edit sets the Riot ID, so an
+      // Account already stored without one can still have other fields edited.
+      const accountsToCheckAgainst = identityKey(merged) === identityKey(accounts[idx]) ? [] : accounts;
+      const refusal = 'riotId' in clean
+        ? identityRefusal(accountsToCheckAgainst, merged, id)
+        : duplicateRefusal(accountsToCheckAgainst, merged, id);
+      if (refusal) return { ok: false, error: refusal };
+      accounts[idx] = merged;
       saveAccounts(accounts);
     }
-    return accounts.map(sanitizeAccount);
+    return { ok: true, accounts: accounts.map(sanitizeAccount) };
   });
 
   ipcMain.handle(channels.ACCOUNTS_DELETE, (_e, id) => {
@@ -102,11 +118,16 @@ function registerAccountsIpc() {
     const [account] = all.splice(index, 1);
     saveAccounts(all);
 
+    // Accounts that already shared this Identity Key, so Undo can tell them
+    // apart from one added after the delete.
+    const key = identityKey(account);
+    const sharedKeyIds = new Set(all.filter((a) => identityKey(a) === key).map((a) => a.id));
+
     const previous = recentlyDeleted.get(id);
     if (previous) clearTimeout(previous.timer);
     const timer = setTimeout(() => recentlyDeleted.delete(id), UNDO_DELETE_WINDOW_MS);
     if (timer.unref) timer.unref();
-    recentlyDeleted.set(id, { account, index, timer });
+    recentlyDeleted.set(id, { account, index, sharedKeyIds, timer });
     return all.map(sanitizeAccount);
   });
 
@@ -115,19 +136,32 @@ function registerAccountsIpc() {
   // rather than going through accounts:add, which would generate a new id and
   // lose all of that. Only the id is taken from the renderer; the account
   // itself comes from what accounts:delete set aside.
+  //
+  // Refusal codes:
+  //   UNDO_EXPIRED       nothing is set aside for that id (the undo window
+  //                      has passed, or it was never deleted)
+  //   DUPLICATE_ACCOUNT  an Account with the same Identity Key was added
+  //                      after the delete. Accounts that already shared the
+  //                      key at the delete don't count: pre-existing
+  //                      duplicates are left as they were.
+  // A refusal for a duplicate spends the stash, so it can't be retried later.
+  // Answers { ok: true, accounts } or { ok: false, error }.
   ipcMain.handle(channels.ACCOUNTS_RESTORE, (_e, { account } = {}) => {
     const accounts = getAccounts();
     const id = account && account.id;
     const stash = recentlyDeleted.get(id);
-    if (stash && !accounts.find((a) => a.id === id)) {
+    if (!stash) return { ok: false, error: 'UNDO_EXPIRED' };
+
+    clearTimeout(stash.timer);
+    recentlyDeleted.delete(id);
+    if (!accounts.find((a) => a.id === id)) {
+      const addedSince = accounts.filter((a) => !stash.sharedKeyIds.has(a.id));
+      const refusal = duplicateRefusal(addedSince, stash.account);
+      if (refusal) return { ok: false, error: refusal };
       accounts.splice(Math.min(stash.index, accounts.length), 0, stash.account);
       saveAccounts(accounts);
     }
-    if (stash) {
-      clearTimeout(stash.timer);
-      recentlyDeleted.delete(id);
-    }
-    return accounts.map(sanitizeAccount);
+    return { ok: true, accounts: accounts.map(sanitizeAccount) };
   });
 
   // Persists a manual drag-to-reorder — orderedIds is every account id in its

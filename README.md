@@ -61,7 +61,7 @@ Search every account's collection at once to see which accounts own a champion o
 ### And more
 - **Currently signed in** bar showing who's signed in to the League Client on this PC, with
   an automatic refresh the moment their game ends and a **Sign out** button
-- **Search** by label, Riot ID, region, email, login or notes. **Filter** by account type,
+- **Search** by Account Type, Riot ID, region, email, login or notes. **Filter** by account type,
   tags (any/all) and a rank range per queue, and **sort** by any queue's rank
 - **One-click sign-in:** copy the login (and optionally a saved, encrypted password) and
   launch the Riot Client
@@ -144,7 +144,7 @@ data automatically; use **↻** to refresh.
   refuses to sign out while League is still open, so this closes League first
   (gracefully, via its own shutdown command) — if you're in champion select or a
   match when you click it, that disconnects you and may count as leaving.
-- **Backups:** **⚙ Settings → Backup accounts** exports your labels/notes/emails/logins
+- **Backups:** **⚙ Settings → Backup accounts** exports your Account Types/notes/emails/logins
   (not rank data, which is refetched from Riot) to a JSON file. Automatic daily backups
   also go to `<userData>/auto-backups` (last 7 kept). These are all local-disk only —
   if the machine (or just its user profile) is lost, so are they.
@@ -174,11 +174,42 @@ data automatically; use **↻** to refresh.
 - `lib/` — domain logic: storage, rank math, match history, goals, notifications,
   mastery, backups, tags, CSV export, tray, auto-update, the live game view, and the
   local League Client (LCU) / Riot Client integration (collections, honor, penalties)
-- `riot.js` — all outbound Riot API calls and region routing; the API key never leaves
-  the main process
+  - `lib/riotApi.js` — all outbound Riot API calls and region routing; the API key
+    never leaves the main process
 - `preload.js` — the sandboxed bridge between the UI and the main process
-- `src/` — the UI (`index.html`, `styles.css`, `renderer.js`); plain script, no bundler
+- `src/` — the UI (`index.html`, `styles.css`), as native ES modules with no bundler
+  - `src/renderer.js` — the entry module (`<script type="module">`): init, event
+    wiring, the account modal (with the focus and close handling every modal shares)
+    and the Signed-in Account widget
+  - `src/renderer/*.js` — one module per feature. No feature module imports the entry;
+    the few entry functions features call (open the account modal, redraw or refresh
+    the Signed-in Account widget) are handed over in `entryActions` in `shared.js`
+    - `shared.js` — shared state (the Accounts, settings, Regions, the sort, the
+      Signed-in Account status, the API key state), each changed through its setter,
+      plus leaf helpers and the readable error messages
+    - `accountList.js` — draws the Account list in filter and sort order, and the
+      roster distribution
+    - `cards.js` — one card per Account, drag-to-reorder, notes drafts
+    - `accountActions.js` — refresh, sign in, copy password, delete with Undo
+    - `today.js` — the Today strip on each card
+    - `filters.js` — search, type, rank and tag filters
+    - `find.js` — find a champion or skin across Accounts
+    - `collection.js` — the champion catalog and the owned-collection modal
+    - `mastery.js` — the mastery widget
+    - `gameDetails.js` — the game details popup
+    - `liveGame.js` — the live game panel
+    - `settings.js` — the Settings modal, Appearance, compact view and zoom
+    - `backup.js` — backup export and restore, cloud backup, the backup passphrase,
+      CSV export
 - `test/` — `node:test` suite (`npm test`); no network, and never touches your real data
+  - `test/*.test.js` — main-process tests (IPC handlers against a temp data folder, `lib/`)
+  - `test/renderer/` — UI tests, which load the renderer modules into a `vm` with a fake
+    DOM: a `<module>.test.js` for most renderer modules, `misc.test.js` for the entry and the
+    shared helpers, `accountIdentity` and `accountType` for those rules across modules,
+    `fakeDom` and `moduleGraph` for the test helpers themselves (`moduleGraph` also
+    checks that no feature module imports the entry)
+  - `test/helpers/` — shared test helpers: the Electron stub, the fake DOM and the
+    renderer loader
 
 Your data lives in Electron's per-user app data folder (`%APPDATA%/league-acc-manager/`
 on Windows) as `settings.json`, `accounts.json`, `mastery.json`, and `matchCache.json` —

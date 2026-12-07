@@ -25,9 +25,9 @@ test('decryptPassword throws on a blob safeStorage cannot decrypt', () => {
 });
 
 test('sanitizeAccount strips the ciphertext and reports hasPassword', () => {
-  const account = { id: 'a', label: 'Main', encryptedPassword: 'abc' };
+  const account = { id: 'a', accountType: 'Main', encryptedPassword: 'abc' };
   const clean = sanitizeAccount(account);
-  assert.deepEqual(clean, { id: 'a', label: 'Main', hasPassword: true });
+  assert.deepEqual(clean, { id: 'a', accountType: 'Main', hasPassword: true });
   assert.equal(account.encryptedPassword, 'abc', 'input is not mutated');
   assert.equal(sanitizeAccount({ id: 'b' }).hasPassword, false);
   assert.equal(sanitizeAccount({ id: 'c', encryptedPassword: '' }).hasPassword, false);

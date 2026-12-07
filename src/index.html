@@ -60,7 +60,7 @@
 
   <div class="toolbar">
     <div class="search-wrap">
-      <input type="text" id="searchInput" class="search-input" placeholder="Search by label, IGN, region, notes…" />
+      <input type="text" id="searchInput" class="search-input" placeholder="Search by Account Type, IGN, region, notes…" />
       <button type="button" id="searchClearBtn" class="search-clear hidden" aria-label="Clear search">✕</button>
     </div>
     <div class="filter-wrap">
@@ -107,9 +107,9 @@
         <option value="fives-desc">5s: High → Low</option>
         <option value="fives-asc">5s: Low → High</option>
       </optgroup>
-      <optgroup label="Label">
-        <option value="label-asc">Label: A → Z</option>
-        <option value="label-desc">Label: Z → A</option>
+      <optgroup label="Account Type">
+        <option value="accountType-asc">Account Type: A → Z</option>
+        <option value="accountType-desc">Account Type: Z → A</option>
       </optgroup>
     </select>
   </div>
@@ -143,7 +143,7 @@
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="accountModalTitle">
       <h2 id="accountModalTitle">Add account</h2>
       <label>Type
-        <select id="fieldLabel">
+        <select id="fieldAccountType">
           <option value="Smurf">Smurf</option>
           <option value="Main">Main</option>
         </select>
@@ -418,6 +418,6 @@
     <button class="btn btn-primary btn-small" id="undoToastBtn">Undo</button>
   </div>
 
-  <script src="renderer.js"></script>
+  <script type="module" src="renderer.js"></script>
 </body>
 </html>
