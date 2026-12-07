@@ -281,7 +281,7 @@ describe('League Client API', () => {
   test('client not running -> signedIn false and no delta', async () => {
     lcu.running = false;
     const res = await getCurrentSummoner(false);
-    assert.deepEqual(res, { signedIn: false, gameJustEnded: false, eogStats: null, lpDelta: null, standing: null });
+    assert.deepEqual(res, { signedIn: false, gameJustEnded: false, lpDelta: null, standing: null });
   });
 
   test('normalizeRestrictions: classifies, converts second-based expiry, drops expired and other-game penalties', () => {
