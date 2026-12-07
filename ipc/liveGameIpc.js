@@ -18,7 +18,7 @@ function registerLiveGameIpc() {
       const settings = getSettings();
       // Match the signed-in account to a card by Riot ID, as the active-account
       // widget does — the client's puuid never equals a card's API puuid.
-      // One Riot ID on two Regions: the client's Region picks the card, and
+      // One Riot ID on two Regions: the client's Region picks the Account, and
       // with that unknown the player is treated as untracked.
       const tracked = findSignedInAccount(getAccounts(), {
         riotId: ctx.gameName && ctx.tagLine ? `${ctx.gameName}#${ctx.tagLine}` : null,

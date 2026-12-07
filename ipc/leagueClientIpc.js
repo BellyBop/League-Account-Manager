@@ -39,7 +39,7 @@ function sameStanding(a, b) {
 // closed. Honor is only readable while League is open, so a Riot-Client-only
 // read (League closed / account suspended) keeps the last known honor.
 // `region` is the client's Region (null when unknown), used to pick between
-// cards tracking the same Riot ID on different Regions.
+// Accounts tracking the same Riot ID on different Regions.
 // Returns { accountId, standing } for the renderer, or null.
 function persistStanding(standing, fallbackAccount, region) {
   if (!standing || !standing.puuid) return null;
@@ -76,7 +76,9 @@ function registerLeagueClientIpc() {
     // game always starts from a fresh lookup (see lib/liveGame.js).
     if (!isLivePhase(summoner.phase)) resetLiveGameCache();
     if (!summoner.signedIn) {
-      const standingInfo = persistStanding(summoner.standing, null, summoner.region || null);
+      // Signed out of League there is no client Region to read, so with one
+      // Riot ID on two Regions the standing is saved to neither (null).
+      const standingInfo = persistStanding(summoner.standing, null, null);
       return {
         signedIn: false,
         gameJustEnded: summoner.gameJustEnded || false,

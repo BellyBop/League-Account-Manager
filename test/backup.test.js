@@ -222,7 +222,7 @@ describe('backup: local and cloud backup / restore', () => {
 
     await t.test('merged LP history has no duplicated entries and stays in capture order', () => {
       const [a] = backup.normalizeRestoredAccounts([
-        { id: 'base', riotId: 'Faker#KR1', region: 'kr', lpLog: [lp(1, 10, 100), lp(3, -12, 300)] },
+        { id: 'base', riotId: 'Faker#KR1', region: 'kr', lpLog: [lp(1, 10, 100), lp(3, -12, 300), lp(3, -12, 300)] },
         { id: 'donor', riotId: 'Faker#KR1', region: 'kr', lpLog: [lp(1, 10, 100), lp(2, 15, 200)] },
       ]);
       assert.deepEqual(a.lpLog.map((e) => e.gameId), [1, 2, 3]);
