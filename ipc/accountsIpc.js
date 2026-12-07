@@ -118,11 +118,16 @@ function registerAccountsIpc() {
     const [account] = all.splice(index, 1);
     saveAccounts(all);
 
+    // Accounts that already shared this Identity Key, so Undo can tell them
+    // apart from one added after the delete.
+    const key = identityKey(account);
+    const sharedKeyIds = new Set(all.filter((a) => identityKey(a) === key).map((a) => a.id));
+
     const previous = recentlyDeleted.get(id);
     if (previous) clearTimeout(previous.timer);
     const timer = setTimeout(() => recentlyDeleted.delete(id), UNDO_DELETE_WINDOW_MS);
     if (timer.unref) timer.unref();
-    recentlyDeleted.set(id, { account, index, timer });
+    recentlyDeleted.set(id, { account, index, sharedKeyIds, timer });
     return all.map(sanitizeAccount);
   });
 
@@ -132,20 +137,26 @@ function registerAccountsIpc() {
   // lose all of that. Only the id is taken from the renderer; the account
   // itself comes from what accounts:delete set aside.
   //
-  // Undo is refused (DUPLICATE_ACCOUNT) when an Account with the same
-  // Identity Key was added in the meantime, so one Riot account never ends up
-  // as two cards. Either way the stash is spent: a refused Undo can't be
-  // retried later. Answers { ok: true, accounts } or { ok: false, error }.
+  // Refusal codes:
+  //   UNDO_EXPIRED       nothing is set aside for that id (the undo window
+  //                      has passed, or it was never deleted)
+  //   DUPLICATE_ACCOUNT  an Account with the same Identity Key was added
+  //                      after the delete. Accounts that already shared the
+  //                      key at the delete don't count: pre-existing
+  //                      duplicates are left as they were.
+  // A refusal for a duplicate spends the stash, so it can't be retried later.
+  // Answers { ok: true, accounts } or { ok: false, error }.
   ipcMain.handle(channels.ACCOUNTS_RESTORE, (_e, { account } = {}) => {
     const accounts = getAccounts();
     const id = account && account.id;
     const stash = recentlyDeleted.get(id);
-    if (!stash) return { ok: true, accounts: accounts.map(sanitizeAccount) };
+    if (!stash) return { ok: false, error: 'UNDO_EXPIRED' };
 
     clearTimeout(stash.timer);
     recentlyDeleted.delete(id);
     if (!accounts.find((a) => a.id === id)) {
-      const refusal = duplicateRefusal(accounts, stash.account);
+      const addedSince = accounts.filter((a) => !stash.sharedKeyIds.has(a.id));
+      const refusal = duplicateRefusal(addedSince, stash.account);
       if (refusal) return { ok: false, error: refusal };
       accounts.splice(Math.min(stash.index, accounts.length), 0, stash.account);
       saveAccounts(accounts);

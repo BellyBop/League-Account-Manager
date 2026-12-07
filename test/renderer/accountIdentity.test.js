@@ -74,6 +74,17 @@ test('an Undo refused by the main process shows the reason and keeps the Account
   assert.equal(R.byId('undoToast').classList.contains('hidden'), true);
 });
 
+test('an Undo refused because it came too late shows a readable reason', async () => {
+  const R = deleteThenUndo({ ok: false, error: 'UNDO_EXPIRED' });
+  await R.deleteAccount('a');
+  await R.undoDelete();
+
+  assert.equal(R.alerts.length, 1);
+  assert.match(R.alerts[0], /too late/i);
+  assert.doesNotMatch(R.alerts[0], /UNDO_EXPIRED/);
+  assert.equal(R.run('accounts.length'), 0);
+});
+
 test('an accepted Undo puts the restored Accounts on screen', async () => {
   const R = deleteThenUndo({ ok: true, accounts: [{ id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr', tags: [] }] });
   await R.deleteAccount('a');

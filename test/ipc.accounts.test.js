@@ -158,8 +158,9 @@ describe('accounts IPC', () => {
       invoke(ch.ACCOUNTS_DELETE, victim.id);
       const restored = invoke(ch.ACCOUNTS_RESTORE, { account: victim, index: 0 }).accounts;
       assert.equal(restored[0].id, victim.id);
-      // Restoring twice is a no-op.
-      assert.equal(invoke(ch.ACCOUNTS_RESTORE, { account: victim, index: 0 }).accounts.length, 2);
+      // Restoring twice is refused (the stash is spent) and inserts nothing.
+      assert.equal(invoke(ch.ACCOUNTS_RESTORE, { account: victim, index: 0 }).ok, false);
+      assert.equal(store.getAccounts().length, 2);
     });
 
     await t.test(
@@ -354,17 +355,21 @@ describe('accounts IPC: undo-delete, allow-lists, settings and backup import', (
 
     await t.test('restore with an id that was never deleted inserts nothing', () => {
       addAccount();
-      const list = invoke(ch.ACCOUNTS_RESTORE, { account: { id: 'made-up', accountType: 'x' }, index: 0 }).accounts;
-      assert.equal(list.length, 1);
-      assert.equal(invoke(ch.ACCOUNTS_RESTORE, {}).accounts.length, 1, 'no payload is harmless');
+      const result = invoke(ch.ACCOUNTS_RESTORE, { account: { id: 'made-up', accountType: 'x' }, index: 0 });
+      assert.deepEqual(result, { ok: false, error: 'UNDO_EXPIRED' });
+      assert.deepEqual(invoke(ch.ACCOUNTS_RESTORE, {}), { ok: false, error: 'UNDO_EXPIRED' }, 'no payload is harmless');
+      assert.equal(store.getAccounts().length, 1);
     });
 
-    await t.test('the stash expires after 60 s', (t) => {
+    await t.test('an Undo after the stash expires (60 s) is refused and changes nothing', (t) => {
       t.mock.timers.enable({ apis: ['setTimeout'] });
+      addAccount({ riotId: 'B#2' });
       const [a] = addAccount();
       invoke(ch.ACCOUNTS_DELETE, a.id);
+      const before = fs.readFileSync(store.accountsPath(), 'utf8');
       t.mock.timers.tick(60 * 1000 + 1);
-      assert.equal(invoke(ch.ACCOUNTS_RESTORE, { account: { id: a.id }, index: 0 }).accounts.length, 0);
+      assert.deepEqual(invoke(ch.ACCOUNTS_RESTORE, { account: { id: a.id }, index: 0 }), { ok: false, error: 'UNDO_EXPIRED' });
+      assert.equal(fs.readFileSync(store.accountsPath(), 'utf8'), before);
     });
 
     await t.test('deleting an already-deleted id keeps the original stash', () => {

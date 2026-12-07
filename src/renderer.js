@@ -1231,7 +1231,8 @@ async function undoDelete() {
   el('undoToast').classList.add('hidden');
 
   // The main process refuses an Undo that would duplicate an Account added
-  // since the delete; the deleted Account then stays deleted.
+  // since the delete, or one that comes after it has let the deleted Account
+  // go; either way the deleted Account stays deleted.
   const result = await window.api.restoreAccount(account, index);
   if (!result || !result.ok) {
     alert(`Couldn't undo: ${friendlyError(result && result.error)}`);

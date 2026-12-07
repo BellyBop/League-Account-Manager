@@ -56,6 +56,8 @@ export function friendlyError(code) {
       return 'Enter a Riot ID.';
     case 'DUPLICATE_ACCOUNT':
       return 'An Account with this Riot ID and Region is already tracked.';
+    case 'UNDO_EXPIRED':
+      return 'Too late to undo: the deleted Account is gone.';
     case 'RATE_LIMITED':
       return 'Rate limited by Riot. Wait a moment and refresh again.';
     case 'TIMEOUT':

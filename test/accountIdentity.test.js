@@ -189,8 +189,36 @@ describe('Account Identity (main process)', () => {
 
     const result = invoke(ch.ACCOUNTS_RESTORE, { account: { id: 'a' } });
 
-    assert.deepEqual(result, { ok: true, accounts: [] });
+    assert.deepEqual(result, { ok: false, error: 'UNDO_EXPIRED' });
     assert.deepEqual(readStored(), []);
+  });
+
+  test('undoing a delete is allowed when the clashing Account was already stored at the delete', () => {
+    const lpLog = [{ date: '2026-12-01', queue: 'solo', delta: 18 }];
+    seed([
+      { id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr', lpLog, encryptedPassword: 'blob' },
+      { id: 'b', accountType: 'Smurf', riotId: 'faker #kr1', region: 'kr' },
+    ]);
+    invoke(ch.ACCOUNTS_DELETE, 'a');
+
+    const result = invoke(ch.ACCOUNTS_RESTORE, { account: { id: 'a' } });
+
+    assert.equal(result.ok, true);
+    assert.deepEqual(readStored().map((a) => a.id), ['a', 'b']);
+    assert.deepEqual(readStored()[0], { id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr', lpLog, encryptedPassword: 'blob' });
+  });
+
+  test('undoing a delete is refused when an Account stored at the delete was replaced by a new one with the same key', () => {
+    seed([
+      { id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr' },
+      { id: 'b', accountType: 'Smurf', riotId: 'Faker#KR1', region: 'kr' },
+    ]);
+    invoke(ch.ACCOUNTS_DELETE, 'a');
+    invoke(ch.ACCOUNTS_DELETE, 'b');
+    invoke(ch.ACCOUNTS_ADD, { riotId: 'Faker#KR1', region: 'kr' });
+
+    assert.deepEqual(invoke(ch.ACCOUNTS_RESTORE, { account: { id: 'a' } }), { ok: false, error: 'DUPLICATE_ACCOUNT' });
+    assert.equal(readStored().length, 1);
   });
 
   test('undoing a delete with no clash puts back the same Account at its old position', () => {
