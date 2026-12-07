@@ -9,7 +9,7 @@ One Riot account the player tracks, shown as one card. An Account is identified 
 _Avoid_: card, profile, smurf (as a generic word)
 
 **Identity Key**:
-An Account's Riot ID, ignoring letter case and surrounding spaces, together with its Region. The same Riot ID on two Regions is two Accounts.
+An Account's Riot ID, ignoring letter case and spaces around it or on either side of the `#` (so `Faker #KR1` and `Faker#KR1` match), together with its Region. The same Riot ID on two Regions is two Accounts.
 _Avoid_: account id (that is the internal storage id), duplicate key
 
 **Riot ID**:

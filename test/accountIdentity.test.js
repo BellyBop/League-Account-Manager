@@ -49,6 +49,49 @@ describe('Account Identity (main process)', () => {
     assert.equal(readStored().length, 1);
   });
 
+  test('the duplicate check ignores spaces on either side of the #', () => {
+    for (const riotId of ['Faker #KR1', 'Faker# KR1', ' Faker  #  KR1 ']) {
+      seed([{ id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr' }]);
+
+      const result = invoke(ch.ACCOUNTS_ADD, { riotId, region: 'kr' });
+
+      assert.deepEqual(result, { ok: false, error: 'DUPLICATE_ACCOUNT' }, `riotId ${JSON.stringify(riotId)}`);
+      assert.equal(readStored().length, 1);
+    }
+  });
+
+  test('a spaced Riot ID is refused against a stored spaced form of the same Riot ID', () => {
+    seed([{ id: 'a', accountType: 'Main', riotId: 'Faker #KR1', region: 'kr' }]);
+
+    assert.deepEqual(invoke(ch.ACCOUNTS_ADD, { riotId: 'Faker#KR1', region: 'kr' }), { ok: false, error: 'DUPLICATE_ACCOUNT' });
+  });
+
+  test('the same Riot ID spaced differently on another Region is still a different Account', () => {
+    seed([{ id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr' }]);
+
+    const result = invoke(ch.ACCOUNTS_ADD, { riotId: 'Faker #KR1', region: 'na' });
+
+    assert.equal(result.ok, true);
+    assert.equal(readStored().length, 2);
+  });
+
+  test('editing an Account to the spaced form of another stored Riot ID is refused', () => {
+    seed([
+      { id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr' },
+      { id: 'b', accountType: 'Smurf', riotId: 'Other#KR1', region: 'kr' },
+    ]);
+
+    assert.deepEqual(invoke(ch.ACCOUNTS_UPDATE, { id: 'b', changes: { riotId: 'Faker# KR1' } }), { ok: false, error: 'DUPLICATE_ACCOUNT' });
+  });
+
+  test('a Riot ID without # still gets a key: same name is a duplicate, other names are not', () => {
+    seed([{ id: 'a', accountType: 'Main', riotId: 'Faker', region: 'kr' }]);
+
+    assert.deepEqual(invoke(ch.ACCOUNTS_ADD, { riotId: ' faker ', region: 'kr' }), { ok: false, error: 'DUPLICATE_ACCOUNT' });
+    assert.equal(invoke(ch.ACCOUNTS_ADD, { riotId: 'Fake r', region: 'kr' }).ok, true);
+    assert.equal(invoke(ch.ACCOUNTS_ADD, { riotId: 'Faker#KR1', region: 'kr' }).ok, true);
+  });
+
   test('the same Riot ID on another Region is a different Account and is added', () => {
     seed([{ id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr' }]);
 
