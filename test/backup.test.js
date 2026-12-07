@@ -166,6 +166,82 @@ describe('backup: local and cloud backup / restore', () => {
       assert.equal(apex.goal.rank, null);
     });
 
+    const lp = (gameId, lpChange, capturedAt) => ({ queue: 'solo', gameId, lpChange, capturedAt });
+
+    await t.test('two Accounts on one Identity Key restore as one, based on the one with more history', () => {
+      const out = backup.normalizeRestoredAccounts([
+        { id: 'thin', accountType: 'Smurf', riotId: 'Faker#KR1', region: 'kr', lpLog: [lp(1, 10, 100)] },
+        { id: 'other', riotId: 'Other#KR1', region: 'kr' },
+        { id: 'rich', accountType: 'Main', riotId: 'faker # kr1', region: 'kr', lpLog: [lp(2, 15, 200), lp(3, -12, 300)] },
+      ]);
+      assert.deepEqual(out.map((a) => [a.id, a.riotId]), [['rich', 'faker # kr1'], ['other', 'Other#KR1']]);
+      assert.equal(out[0].accountType, 'Main');
+    });
+
+    await t.test('equal history: the earlier Account in the backup is the base', () => {
+      const out = backup.normalizeRestoredAccounts([
+        { id: 'first', riotId: 'Faker#KR1', region: 'kr', lpLog: [lp(1, 10, 100)] },
+        { id: 'second', riotId: 'Faker#KR1', region: 'kr', lpLog: [lp(2, 10, 200)] },
+      ]);
+      assert.deepEqual(out.map((a) => a.id), ['first']);
+    });
+
+    await t.test('fields missing from the base are filled from the other copy; its own are kept', () => {
+      const [a] = backup.normalizeRestoredAccounts([
+        { id: 'base', accountType: 'Smurf', riotId: 'Faker#KR1', region: 'kr', notes: 'keep me', email: '', lpLog: [lp(1, 10, 100), lp(2, 5, 200)] },
+        { id: 'donor', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr', notes: 'not me', email: 'f@x', loginUsername: 'faker1',
+          goal: { tier: 'GOLD', rank: 'II', setAt: 5 }, tags: ['duo'], favorite: true, lastLpDelta: lp(9, 3, 50) },
+      ]);
+      assert.equal(a.id, 'base');
+      assert.equal(a.notes, 'keep me');
+      assert.equal(a.accountType, 'Main', 'the base had only the default Account Type');
+      assert.equal(a.email, 'f@x');
+      assert.equal(a.loginUsername, 'faker1');
+      assert.deepEqual(a.goal, { tier: 'GOLD', rank: 'II', setAt: 5 });
+      assert.deepEqual(a.tags, ['duo']);
+      assert.equal(a.favorite, true);
+      assert.equal(a.lastLpDelta.gameId, 9);
+    });
+
+    await t.test('a non-default Account Type on the base is not overwritten', () => {
+      const [a] = backup.normalizeRestoredAccounts([
+        { id: 'base', accountType: 'Duo & Flex', riotId: 'Faker#KR1', region: 'kr', lpLog: [lp(1, 10, 100)] },
+        { id: 'donor', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr' },
+      ]);
+      assert.equal(a.accountType, 'Duo & Flex');
+    });
+
+    await t.test('the saved password is taken from the other copy when the base has none', () => {
+      const resolvePassword = (raw) => (raw.cloudPassword ? `local:${raw.cloudPassword}` : undefined);
+      const [a] = backup.normalizeRestoredAccounts([
+        { id: 'base', riotId: 'Faker#KR1', region: 'kr', lpLog: [lp(1, 10, 100)] },
+        { id: 'donor', riotId: 'Faker#KR1', region: 'kr', cloudPassword: 'blob' },
+      ], { resolvePassword });
+      assert.equal(a.encryptedPassword, 'local:blob');
+    });
+
+    await t.test('merged LP history has no duplicated entries and stays in capture order', () => {
+      const [a] = backup.normalizeRestoredAccounts([
+        { id: 'base', riotId: 'Faker#KR1', region: 'kr', lpLog: [lp(1, 10, 100), lp(3, -12, 300)] },
+        { id: 'donor', riotId: 'Faker#KR1', region: 'kr', lpLog: [lp(1, 10, 100), lp(2, 15, 200)] },
+      ]);
+      assert.deepEqual(a.lpLog.map((e) => e.gameId), [1, 2, 3]);
+    });
+
+    await t.test('a backup with no duplicates restores exactly as before', () => {
+      const raw = [
+        { id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr', notes: 'n', lpLog: [lp(1, 10, 100)] },
+        { id: 'b', riotId: 'Faker#KR1', region: 'na' },
+        { id: 'c', riotId: 'Other#KR1', region: 'kr' },
+      ];
+      const out = backup.normalizeRestoredAccounts(raw);
+      assert.deepEqual(out.map((x) => [x.id, x.accountType, x.riotId, x.region, x.notes, x.lpLog.length]), [
+        ['a', 'Main', 'Faker#KR1', 'kr', 'n', 1],
+        ['b', 'Smurf', 'Faker#KR1', 'na', '', 0],
+        ['c', 'Smurf', 'Other#KR1', 'kr', '', 0],
+      ]);
+    });
+
     await t.test('generates distinct ids for id-less accounts', () => {
       const out = backup.normalizeRestoredAccounts([{}, {}, {}]);
       assert.equal(new Set(out.map((a) => a.id)).size, 3);
