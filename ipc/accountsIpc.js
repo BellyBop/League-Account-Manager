@@ -100,10 +100,10 @@ function registerAccountsIpc() {
       // so Accounts already stored as duplicates stay editable. The empty
       // Riot ID rule applies only when the edit sets the Riot ID, so an
       // Account already stored without one can still have other fields edited.
-      const others = identityKey(merged) === identityKey(accounts[idx]) ? [] : accounts;
+      const accountsToCheckAgainst = identityKey(merged) === identityKey(accounts[idx]) ? [] : accounts;
       const refusal = 'riotId' in clean
-        ? identityRefusal(others, merged, id)
-        : duplicateRefusal(others, merged, id);
+        ? identityRefusal(accountsToCheckAgainst, merged, id)
+        : duplicateRefusal(accountsToCheckAgainst, merged, id);
       if (refusal) return { ok: false, error: refusal };
       accounts[idx] = merged;
       saveAccounts(accounts);

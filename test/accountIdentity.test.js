@@ -166,6 +166,36 @@ describe('Account Identity (main process)', () => {
     assert.equal(fs.readFileSync(store.accountsPath(), 'utf8'), before);
   });
 
+  test('undoing the delete of an Account with no Riot ID is allowed beside another with none in its Region', () => {
+    seed([{ id: 'a', accountType: 'Main', riotId: '', region: 'kr' }]);
+    invoke(ch.ACCOUNTS_DELETE, 'a');
+    // Arrives after the delete, as a backup restore could bring it.
+    seed([{ id: 'b', accountType: 'Smurf', riotId: ' ', region: 'kr' }]);
+
+    const result = invoke(ch.ACCOUNTS_RESTORE, { account: { id: 'a' } });
+
+    assert.equal(result.ok, true);
+    assert.deepEqual(readStored().map((a) => a.id), ['a', 'b']);
+  });
+
+  test('moving an Account with no Riot ID to a Region where another has none is saved', () => {
+    seed([
+      { id: 'a', accountType: 'Main', riotId: '', region: 'kr' },
+      { id: 'b', accountType: 'Smurf', riotId: '  ', region: 'na' },
+    ]);
+
+    const result = invoke(ch.ACCOUNTS_UPDATE, { id: 'b', changes: { region: 'kr' } });
+
+    assert.equal(result.ok, true);
+    assert.deepEqual(readStored().map((a) => a.region), ['kr', 'kr']);
+  });
+
+  test('adding an Account with no Riot ID is refused as empty even beside another with none', () => {
+    seed([{ id: 'a', accountType: 'Main', riotId: '', region: 'kr' }]);
+
+    assert.deepEqual(invoke(ch.ACCOUNTS_ADD, { riotId: '', region: 'kr' }), { ok: false, error: 'EMPTY_RIOT_ID' });
+  });
+
   test('undoing a delete is refused when the same Riot ID and Region was added meanwhile', () => {
     seed([
       { id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr' },
