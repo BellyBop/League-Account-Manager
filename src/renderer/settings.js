@@ -1,9 +1,13 @@
 // Settings modal (API key, region, startup/tray/update toggles, the
-// immediate-persist backup toggles) and the live Appearance pickers.
+// immediate-persist backup toggles), the live Appearance pickers, and the
+// view preferences: compact density and zoom.
 
-import { el, accounts, settings, setSettings, appVersion, setKeyKnownGood, entryActions } from './shared.js';
+import { el, accounts, settings, setSettings, appVersion, setKeyKnownGood } from './shared.js';
+import { refreshAll } from './accountActions.js';
+import { render } from './accountList.js';
 import {
-  updateBackupPassphraseUI, updateBackupStatusHints, setBackupPassphrase, updateCloudBackupUI, updateLocalFolderUI,
+  updateBackupPassphraseUI, updateBackupStatusHints, setBackupPassphrase, updateCloudBackupUI,
+  updateLocalFolderUI,
 } from './backup.js';
 
 // --- Appearance ---------------------------------------------------------------
@@ -172,7 +176,7 @@ export async function saveSettings() {
     for (const account of accounts) {
       if (account._error === 'EXPIRED_KEY' || account._error === 'NO_KEY') account._error = null;
     }
-    entryActions.render();
+    render();
 
     // Best-effort fast path only: confirm a good key quickly so the banner
     // can drop before any per-account refresh even starts. A negative result
@@ -186,7 +190,48 @@ export async function saveSettings() {
     if (check.ok) setKeyKnownGood(true);
   }
 
-  entryActions.render();
-  entryActions.refreshAll();
+  render();
+  refreshAll();
 }
 
+// --- Density and zoom ---------------------------------------------------------
+export function applyDensity() {
+  document.body.classList.toggle('compact', !!settings.compactView);
+  const btn = el('densityToggleBtn');
+  btn.textContent = settings.compactView ? '▭ Wide view' : '▦ Compact view';
+  btn.title = settings.compactView ? 'Switch to the wide layout' : 'Switch to a denser layout';
+}
+
+export async function toggleDensity() {
+  setSettings(await window.api.saveSettings({ compactView: !settings.compactView }));
+  applyDensity();
+}
+
+// ---------------------------------------------------------------------------
+// Zoom (Ctrl +/-/0, Ctrl+scroll) — matches the browser convention users
+// already know. webFrame's zoom is per-renderer-frame and applies instantly;
+// the level is persisted to settings so it's remembered next launch, but that
+// write is debounced since a scroll-to-zoom gesture can fire many wheel
+// events in a row and there's no need to hit disk for every single one.
+// ---------------------------------------------------------------------------
+export const ZOOM_STEP = 0.5;
+const ZOOM_MIN = -6;
+const ZOOM_MAX = 8;
+const ZOOM_SAVE_DEBOUNCE_MS = 500;
+let zoomSaveTimer = null;
+
+export function applyZoomLevel(level) {
+  const clamped = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, level));
+  window.api.setZoomLevel(clamped);
+
+  clearTimeout(zoomSaveTimer);
+  zoomSaveTimer = setTimeout(async () => {
+    setSettings(await window.api.saveSettings({ zoomLevel: clamped }));
+  }, ZOOM_SAVE_DEBOUNCE_MS);
+
+  return clamped;
+}
+
+export function adjustZoom(delta) {
+  applyZoomLevel(window.api.getZoomLevel() + delta);
+}

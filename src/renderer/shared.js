@@ -28,10 +28,6 @@ export let sortBy = '';
 // leagueClient:status), or null before the first poll.
 export let signedInAccountStatus = null;
 export let appVersion = '';
-// Data Dragon champion list (numeric id -> { key, name }), for labelling an
-// account's owned-champion / owned-skin ID lists. Pictures come from Community
-// Dragon by numeric id and don't need this.
-export let championById = new Map();
 // Set true the moment any Riot call succeeds (a per-account refresh, or the
 // validate probe after pasting a key) and false when one comes back 401/403.
 // A Riot dev-key 401/403 is always key-wide, so one success is enough to treat
@@ -42,14 +38,35 @@ export let championById = new Map();
 export let keyKnownGood = false;
 
 export function setKeyKnownGood(value) { keyKnownGood = value; }
+
+// Format-only check: can we tell client-side, without ever calling Riot,
+// that this key is unusable? Used to decide whether a refresh should even
+// attempt a network call.
+export function keyFormatInvalid() {
+  return !settings.apiKeySet || !settings.apiKeyFormatOk;
+}
+
+// Broader check driving the top banner: also treats the key as invalid once
+// any account's refresh has actually hit a 401/403, since a dev key still
+// starts with "RGAPI-" right up until (and after) it expires ~24h in — the
+// string shape alone can't tell a live key from a dead one. Must NOT be used
+// to gate whether refreshOne attempts a fetch: that stale _error can only be
+// cleared by a fetch actually succeeding, so gating on it here would deadlock
+// every account against ever retrying once one of them has expired once.
+export function keyLooksMissing() {
+  if (keyFormatInvalid()) return true;
+  if (keyKnownGood) return false;
+  return accounts.some((a) => a._error === 'EXPIRED_KEY');
+}
+
 export function setSortBy(value) { sortBy = value; }
 export function setSignedInAccountStatus(value) { signedInAccountStatus = value; }
 export function setAppVersion(value) { appVersion = value; }
-export function setChampionById(value) { championById = value; }
 
-// Functions the entry module owns that feature modules call (re-render the
-// list, open the account modal, ...). The entry fills this in when it loads,
-// so no feature module imports the entry.
+// Functions the entry module owns that feature modules call: openAccountModal
+// (a card's Edit button), and renderActiveAccount / refreshActiveAccount (the
+// Signed-in Account widget, redrawn with the list and after a refresh). The
+// entry fills this in when it loads, so no feature module imports the entry.
 export const entryActions = {};
 
 // ---------------------------------------------------------------------------

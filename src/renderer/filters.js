@@ -4,8 +4,8 @@
 
 import {
   el, accounts, regions, titleCase, normalizeTagList, accountTags, tagChip,
-  entryActions,
 } from './shared.js';
+import { render } from './accountList.js';
 
 let searchText = '';
 let filterType = '';
@@ -138,7 +138,7 @@ function buildFilterRankRows() {
     const update = (bound) => (value) => {
       filterRanks[key][bound] = value;
       saveFilters();
-      entryActions.render();
+      render();
     };
     const min = tierSelect(filterRanks[key].min, 'Lowest', update('min'));
     const max = tierSelect(filterRanks[key].max, 'Highest', update('max'));
@@ -180,7 +180,7 @@ export function toggleTagFilter(tag) {
     ? filterTags.filter((t) => t.toLowerCase() !== tag.toLowerCase())
     : [...filterTags, tag];
   saveFilters();
-  entryActions.render();
+  render();
 }
 
 // Rebuilt on every render(), since tags come and go as accounts are edited.
@@ -220,13 +220,13 @@ export function setupFilterPanel() {
   el('filterType').addEventListener('change', (e) => {
     filterType = e.target.value;
     saveFilters();
-    entryActions.render();
+    render();
   });
   for (const btn of [el('filterTagModeAny'), el('filterTagModeAll')]) {
     btn.addEventListener('click', () => {
       filterTagMode = btn.dataset.mode;
       saveFilters();
-      entryActions.render();
+      render();
     });
     btn.addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
@@ -244,7 +244,7 @@ export function setupFilterPanel() {
     el('filterType').value = '';
     buildFilterRankRows();
     saveFilters();
-    entryActions.render();
+    render();
   });
   // Close on an outside click or Escape, like any other popover.
   document.addEventListener('mousedown', (e) => {
@@ -269,6 +269,6 @@ export function clearSearchAndFilters() {
   el('filterType').value = '';
   buildFilterRankRows();
   saveFilters();
-  entryActions.render();
+  render();
 }
 

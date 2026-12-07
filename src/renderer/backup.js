@@ -1,19 +1,25 @@
 // ---------------------------------------------------------------------------
 // Backup: export and import of a backup file, cloud backup and restore, the
-// backup passphrase, and the in-page confirm and passphrase prompts they use.
+// backup passphrase, the in-page confirm and passphrase prompts they use, and
+// CSV export of the Account list.
 // The main-process side is ipc/backupIpc.js, ipc/cloudBackupIpc.js and
 // lib/backup.js.
 //
 // Interface: the button handlers wired up by the entry, plus
 // updateBackupPassphraseUI / updateBackupStatusHints / updateCloudBackupUI /
-// updateLocalFolderUI / setBackupPassphrase for the Settings modal.
+// updateLocalFolderUI / setBackupPassphrase for the Settings modal, and
+// exportCsv.
 // ---------------------------------------------------------------------------
 
-import {
-  el, settings, setSettings, setAccounts, timeAgo, friendlyError, entryActions,
-} from './shared.js';
+import { el, settings, setSettings, setAccounts, timeAgo, friendlyError } from './shared.js';
+import { refreshAll } from './accountActions.js';
+import { render } from './accountList.js';
 import { closeSettings } from './settings.js';
 
+// Always states the password situation explicitly, in every branch — the bug
+// this is guarding against is someone assuming passwords are in a backup
+// (because the feature exists and looks configured) when they actually
+// aren't, with nothing ever having said so out loud.
 export async function exportBackup() {
   const result = await window.api.exportBackup();
   if (!result.ok) {
@@ -53,8 +59,8 @@ export async function handleUndoLastRestore() {
     return;
   }
   setAccounts(await window.api.getAccounts());
-  entryActions.render();
-  entryActions.refreshAll();
+  render();
+  refreshAll();
   alert('Restored to how things were right before your last restore.');
 }
 
@@ -310,8 +316,8 @@ async function runRestore({ confirmText, title, hint, restore }) {
 
   setAccounts(await window.api.getAccounts());
   closeSettings();
-  entryActions.render();
-  entryActions.refreshAll();
+  render();
+  refreshAll();
 
   let message = `Restored ${result.count} account(s).`;
   if (result.passwordsAvailable && !result.passwordsRestored) {
@@ -327,4 +333,15 @@ async function runRestore({ confirmText, title, hint, restore }) {
 function restoreErrorText(code) {
   const text = friendlyError(code);
   return text === code ? `Restore failed: ${code}` : text;
+}
+
+// --- CSV export -----------------------------------------------------------------
+
+export async function exportCsv() {
+  const result = await window.api.exportAccountsCsv();
+  if (result.ok) {
+    alert(`Exported ${result.count} account${result.count === 1 ? '' : 's'} to:\n${result.filePath}`);
+  } else if (result.error !== 'CANCELED') {
+    alert(`Couldn't export the CSV: ${result.error}`);
+  }
 }

@@ -1,8 +1,9 @@
 // Find a champion / skin across accounts: the Find modal, built from each
 // account's League Client inventory.
 
-import { el, accounts, champSquareUrl, skinArtUrl, championById, entryActions } from './shared.js';
+import { el, accounts, champSquareUrl, skinArtUrl } from './shared.js';
 import { jumpToCard } from './cards.js';
+import { championById, championName, loadChampionCatalog } from './collection.js';
 import { clearSearchAndFilters } from './filters.js';
 
 // --- Find a champion / skin across accounts -----------------------------------
@@ -48,13 +49,13 @@ function buildOwnershipIndex() {
     if (known.champions) withChampions.push(account);
     if (known.skins) withSkins.push(account);
     for (const id of known.champions ? inv.ownedChampionIds || [] : []) {
-      addOwner(`c:${id}`, () => ({ kind: 'champion', name: entryActions.championName(id) || `Champion ${id}`, sub: 'Champion', img: champSquareUrl(id) }), account);
+      addOwner(`c:${id}`, () => ({ kind: 'champion', name: championName(id) || `Champion ${id}`, sub: 'Champion', img: champSquareUrl(id) }), account);
     }
     for (const skin of known.skins ? inv.ownedSkins || [] : []) {
       if (!skin || skin.id == null) continue;
       addOwner(`s:${skin.id}`, () => {
         const championId = skin.championId != null ? skin.championId : Math.floor(skin.id / 1000);
-        const champ = entryActions.championName(championId);
+        const champ = championName(championId);
         return {
           kind: 'skin',
           name: skin.name || (champ ? `${champ} skin` : `Skin ${skin.id}`),
@@ -101,7 +102,7 @@ function goToAccountFromFind(account) {
 let findIndex = null;
 
 export async function openFindModal() {
-  if (!championById.size) await entryActions.loadChampionCatalog();
+  if (!championById.size) await loadChampionCatalog();
   findIndex = buildOwnershipIndex();
   const total = accounts.length;
   const have = findIndex.withData.length;

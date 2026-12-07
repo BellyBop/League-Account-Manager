@@ -1,8 +1,8 @@
 'use strict';
 
 // App shell and shared helpers: escaping, queue names, modal close routing
-// and focus, keyboard support, init(), the account modal's tag editor, the tray
-// status push and CSV export feedback.
+// and focus, keyboard support, init(), the account modal's tag editor and the
+// tray status push.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -402,21 +402,4 @@ test('tray status push', async (t) => {
       assert.equal(R.trayTodayText(yesterdayAccount), 'no ranked games yet');
     }
   );
-});
-
-test('CSV export: success, failure and cancel feedback', async () => {
-  let next;
-  const R = loadRenderer({ exportAccountsCsv: async () => next });
-  next = { ok: true, filePath: 'C:\\x\\a.csv', count: 1 };
-  await R.exportCsv();
-  assert.equal(R.alerts.pop(), 'Exported 1 account to:\nC:\\x\\a.csv');
-  next = { ok: true, filePath: 'b.csv', count: 3 };
-  await R.exportCsv();
-  assert.match(R.alerts.pop(), /^Exported 3 accounts/);
-  next = { ok: false, error: "EBUSY: resource busy or locked, open 'b.csv'" };
-  await R.exportCsv();
-  assert.match(R.alerts.pop(), /^Couldn't export the CSV: EBUSY/);
-  next = { ok: false, error: 'CANCELED' };
-  await R.exportCsv();
-  assert.equal(R.alerts.length, 0);
 });

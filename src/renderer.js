@@ -1,5 +1,6 @@
 // ---------------------------------------------------------------------------
-// Renderer entry: builds the account cards and wires up the modals.
+// Renderer entry: init, event wiring, the account modal (with the focus and
+// close handling every modal shares) and the Signed-in Account widget.
 // All privileged work (file IO, Riot API) goes through window.api (preload).
 // Loaded as <script type="module">; feature modules live in ./renderer/ and
 // shared state/helpers in ./renderer/shared.js. No feature module imports
@@ -7,42 +8,36 @@
 // ---------------------------------------------------------------------------
 
 import {
-  el, accounts, settings, regions, setAccounts, setSettings, setRegions,
-  button, escapeHtml, titleCase, finiteOrNull, friendlyError, DEFAULT_ACCOUNT_TYPE,
-  timeAgo, APEX_TIERS, rankLabel, lpDeltaQueueName, normalizeTagList, accountTags, tagChip, MAX_TAGS,
-  champSquareUrl, skinArtUrl,
-  cardsEl, sortBy, setSortBy, signedInAccountStatus, setSignedInAccountStatus,
-  setAppVersion, championById, setChampionById, keyKnownGood, setKeyKnownGood, entryActions,
+  el, accounts, settings, regions, setAccounts, setSettings, setRegions, finiteOrNull,
+  friendlyError, DEFAULT_ACCOUNT_TYPE, APEX_TIERS, rankLabel, lpDeltaQueueName, normalizeTagList,
+  accountTags, tagChip, MAX_TAGS, setSortBy, signedInAccountStatus, setSignedInAccountStatus,
+  setAppVersion, setKeyKnownGood, entryActions, keyFormatInvalid,
 } from './renderer/shared.js';
-import {
-  buildCard, captureNoteDrafts, restoreNoteDrafts, standingKey, sameInventory, jumpToCard,
-} from './renderer/cards.js';
-import { trayTodayText } from './renderer/today.js';
-import {
-  setSearchText, activeFilterCount, matchesFilters, allTagsInUse,
-  buildFilterTagRow, setupFilterPanel,
-} from './renderer/filters.js';
-import { openFindModal, renderFindResults } from './renderer/find.js';
-import {
-  applyAppearance, setupAppearance, openSettings, closeSettings, toggleCloudBackupEnabled,
-  toggleLocalIncludePasswords, toggleCloudIncludePasswords, saveSettings,
-} from './renderer/settings.js';
-import { setGameView, closeGameModal } from './renderer/gameDetails.js';
+import { refreshAll, refreshOne, undoDelete } from './renderer/accountActions.js';
+import { render } from './renderer/accountList.js';
 import {
   exportBackup, importBackup, handleUndoLastRestore, setBackupPassphrase, clearBackupPassphrase,
-  chooseCloudFolder, chooseLocalFolder, cloudBackupNow, cloudRestore,
+  chooseCloudFolder, chooseLocalFolder, cloudBackupNow, cloudRestore, exportCsv,
 } from './renderer/backup.js';
+import { standingKey, sameInventory, jumpToCard } from './renderer/cards.js';
+import {
+  closeCollectionModal, loadChampionCatalog, renderCollectionGrid,
+} from './renderer/collection.js';
+import { setSearchText, allTagsInUse, setupFilterPanel } from './renderer/filters.js';
+import { openFindModal, renderFindResults } from './renderer/find.js';
+import { setGameView, closeGameModal } from './renderer/gameDetails.js';
 import { updateLivePanel } from './renderer/liveGame.js';
-
-const emptyStateEl = el('emptyState');
-const noMatchesEl = el('noMatches');
-const keyWarningEl = el('keyWarning');
+import { loadMastery, refreshMastery, renderMastery } from './renderer/mastery.js';
+import {
+  applyAppearance, setupAppearance, openSettings, closeSettings, toggleCloudBackupEnabled,
+  toggleLocalIncludePasswords, toggleCloudIncludePasswords, saveSettings, ZOOM_STEP, adjustZoom,
+  applyDensity, applyZoomLevel, toggleDensity,
+} from './renderer/settings.js';
+import { trayTodayText } from './renderer/today.js';
 
 let editingId = null; // null => adding a new account
-let mastery = null;
 // Tags being edited in the account modal (see setupTagEditor).
 let modalTags = [];
-let collectionState = null; // { kind, ign, items } for the owned-collection modal
 
 const ACTIVE_ACCOUNT_POLL_MS = 15000;
 
@@ -62,7 +57,7 @@ async function init() {
     setAccounts([]);
     el('loadError').classList.remove('hidden');
   }
-  mastery = await window.api.getMastery();
+  await loadMastery();
   setAppVersion(await window.api.getAppVersion());
   await loadChampionCatalog();
 
@@ -127,47 +122,6 @@ function applyUpdateStatus(state) {
   }
 }
 
-function applyDensity() {
-  document.body.classList.toggle('compact', !!settings.compactView);
-  const btn = el('densityToggleBtn');
-  btn.textContent = settings.compactView ? '▭ Wide view' : '▦ Compact view';
-  btn.title = settings.compactView ? 'Switch to the wide layout' : 'Switch to a denser layout';
-}
-
-async function toggleDensity() {
-  setSettings(await window.api.saveSettings({ compactView: !settings.compactView }));
-  applyDensity();
-}
-
-// ---------------------------------------------------------------------------
-// Zoom (Ctrl +/-/0, Ctrl+scroll) — matches the browser convention users
-// already know. webFrame's zoom is per-renderer-frame and applies instantly;
-// the level is persisted to settings so it's remembered next launch, but that
-// write is debounced since a scroll-to-zoom gesture can fire many wheel
-// events in a row and there's no need to hit disk for every single one.
-// ---------------------------------------------------------------------------
-const ZOOM_STEP = 0.5;
-const ZOOM_MIN = -6;
-const ZOOM_MAX = 8;
-const ZOOM_SAVE_DEBOUNCE_MS = 500;
-let zoomSaveTimer = null;
-
-function applyZoomLevel(level) {
-  const clamped = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, level));
-  window.api.setZoomLevel(clamped);
-
-  clearTimeout(zoomSaveTimer);
-  zoomSaveTimer = setTimeout(async () => {
-    setSettings(await window.api.saveSettings({ zoomLevel: clamped }));
-  }, ZOOM_SAVE_DEBOUNCE_MS);
-
-  return clamped;
-}
-
-function adjustZoom(delta) {
-  applyZoomLevel(window.api.getZoomLevel() + delta);
-}
-
 function populateRegionSelect(select) {
   select.innerHTML = '';
   for (const [key, r] of Object.entries(regions)) {
@@ -178,421 +132,9 @@ function populateRegionSelect(select) {
   }
 }
 
-// Format-only check: can we tell client-side, without ever calling Riot,
-// that this key is unusable? Used to decide whether a refresh should even
-// attempt a network call.
-function keyFormatInvalid() {
-  return !settings.apiKeySet || !settings.apiKeyFormatOk;
-}
-
-// Broader check driving the top banner: also treats the key as invalid once
-// any account's refresh has actually hit a 401/403, since a dev key still
-// starts with "RGAPI-" right up until (and after) it expires ~24h in — the
-// string shape alone can't tell a live key from a dead one. Must NOT be used
-// to gate whether refreshOne attempts a fetch: that stale _error can only be
-// cleared by a fetch actually succeeding, so gating on it here would deadlock
-// every account against ever retrying once one of them has expired once.
-function keyLooksMissing() {
-  if (keyFormatInvalid()) return true;
-  if (keyKnownGood) return false;
-  return accounts.some((a) => a._error === 'EXPIRED_KEY');
-}
-
 // ---------------------------------------------------------------------------
-// Rendering
+// Signed-in Account widget
 // ---------------------------------------------------------------------------
-// Same tier/division ladder as lib/rank.js's rankValue (duplicated here
-// rather than IPC'd over — it's small, pure, and only ever needed
-// client-side for sorting the already-loaded card list).
-const RANK_SORT_TIER_ORDER = [
-  'IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD',
-  'DIAMOND', 'MASTER', 'GRANDMASTER', 'CHALLENGER',
-];
-const RANK_SORT_DIVISION_ORDER = { IV: 0, III: 1, II: 2, I: 3 };
-
-// Unranked (or a still-loading account with no cache yet) sorts as lower
-// than Iron IV, so "Rank: High to Low" doesn't scatter them through the
-// middle of the list.
-function rankSortValue(account, key = 'solo') {
-  const rank = account.cache && account.cache[key];
-  if (!rank) return -1;
-  const tierIdx = RANK_SORT_TIER_ORDER.indexOf(rank.tier);
-  if (tierIdx === -1) return -1;
-  if (tierIdx >= RANK_SORT_TIER_ORDER.indexOf('MASTER')) return tierIdx * 400 + rank.lp;
-  return tierIdx * 400 + (RANK_SORT_DIVISION_ORDER[rank.rank] || 0) * 100 + rank.lp;
-}
-
-function compareBySort(a, b) {
-  switch (sortBy) {
-    case 'rank-desc': return rankSortValue(b) - rankSortValue(a);
-    case 'rank-asc': return rankSortValue(a) - rankSortValue(b);
-    case 'flex-desc': return rankSortValue(b, 'flex') - rankSortValue(a, 'flex');
-    case 'flex-asc': return rankSortValue(a, 'flex') - rankSortValue(b, 'flex');
-    case 'fives-desc': return rankSortValue(b, 'fives') - rankSortValue(a, 'fives');
-    case 'fives-asc': return rankSortValue(a, 'fives') - rankSortValue(b, 'fives');
-    case 'accountType-asc': return (a.accountType || '').localeCompare(b.accountType || '');
-    case 'accountType-desc': return (b.accountType || '').localeCompare(a.accountType || '');
-    default: return 0; // manual order — stable sort leaves drag-order untouched
-  }
-}
-
-export function render() {
-  const missing = keyLooksMissing();
-  keyWarningEl.classList.toggle('hidden', !missing);
-
-  // Favorites always float to the top regardless of sort mode; within each
-  // of those two groups, the chosen sort applies (or, in manual mode, the
-  // stable sort just preserves existing drag order).
-  const visible = accounts.filter(matchesFilters)
-    .sort((a, b) => {
-      const favDiff = (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0);
-      return favDiff !== 0 ? favDiff : compareBySort(a, b);
-    });
-
-  // Every card is rebuilt below, so capture any note being typed (and where
-  // the cursor was) first, and put it back afterwards — a refresh finishing
-  // mid-sentence mustn't throw the text away.
-  const drafts = captureNoteDrafts();
-  cardsEl.innerHTML = '';
-  emptyStateEl.classList.toggle('hidden', accounts.length !== 0);
-  noMatchesEl.classList.toggle('hidden', accounts.length === 0 || visible.length !== 0);
-
-  for (const account of visible) {
-    cardsEl.appendChild(buildCard(account));
-  }
-  restoreNoteDrafts(drafts);
-
-  const filterCount = activeFilterCount();
-  el('filterCount').textContent = filterCount;
-  el('filterCount').classList.toggle('hidden', filterCount === 0);
-  el('filterBtn').classList.toggle('filtering', filterCount > 0);
-  el('filterMatchCount').textContent = `Showing ${visible.length} of ${accounts.length}`;
-  buildFilterTagRow();
-
-  renderRosterDistribution();
-  renderActiveAccount();
-}
-
-// Highest tier first, Unranked last — always reflects every tracked account,
-// regardless of the current search/filter (an overview, not a filtered view).
-const TIER_DISPLAY_ORDER = [
-  'CHALLENGER', 'GRANDMASTER', 'MASTER', 'DIAMOND', 'EMERALD',
-  'PLATINUM', 'GOLD', 'SILVER', 'BRONZE', 'IRON', 'UNRANKED',
-];
-
-function renderRosterDistribution() {
-  const widget = el('rosterWidget');
-  if (accounts.length === 0) {
-    widget.classList.add('hidden');
-    return;
-  }
-  widget.classList.remove('hidden');
-
-  el('rosterTotal').textContent = `${accounts.length} account${accounts.length === 1 ? '' : 's'}`;
-
-  const counts = {};
-  for (const account of accounts) {
-    const tier = (account.cache && account.cache.solo && account.cache.solo.tier) || 'UNRANKED';
-    counts[tier] = (counts[tier] || 0) + 1;
-  }
-
-  const chipsEl = el('rosterChips');
-  chipsEl.innerHTML = '';
-  for (const tier of TIER_DISPLAY_ORDER) {
-    if (!counts[tier]) continue;
-    const chip = document.createElement('span');
-    chip.className = `roster-chip tier-${tier}`;
-    chip.innerHTML = `<span class="tier">${counts[tier]}</span> ${escapeHtml(titleCase(tier))}`;
-    chipsEl.appendChild(chip);
-  }
-}
-
-export async function loadChampionCatalog() {
-  try {
-    const cat = await window.api.getChampionCatalog();
-    if (cat && Array.isArray(cat.champions) && cat.champions.length) {
-      setChampionById(new Map(cat.champions.map((c) => [c.id, c])));
-    }
-  } catch (e) {
-    // Offline / Data Dragon down — the modal still shows pictures (Community
-    // Dragon, by id) and skin names (from the client), just not champion names.
-  }
-}
-
-export function championName(id) {
-  const c = championById.get(id);
-  return c ? c.name : null;
-}
-
-function collectionItemsFor(account, kind) {
-  const inv = account.inventory || {};
-  if (kind === 'champions') {
-    return (inv.ownedChampionIds || []).map((id) => ({
-      name: championName(id) || `Champion ${id}`,
-      sub: '',
-      img: champSquareUrl(id),
-    }));
-  }
-  return (inv.ownedSkins || [])
-    .map((s) => {
-      const championId = s.championId != null ? s.championId : Math.floor(s.id / 1000);
-      const skinNum = s.id % 1000;
-      const champ = championName(championId);
-      return {
-        name: s.name || (champ ? `${champ} skin` : `Skin ${s.id}`),
-        sub: champ || '',
-        img: championId > 0 && championId < 3000 ? skinArtUrl(championId, skinNum) : null,
-      };
-    });
-}
-
-export async function openCollectionModal(account, kind) {
-  if (!championById.size) await loadChampionCatalog(); // retry if the launch load failed
-  const ign = (account.cache && account.cache.ign) || account.riotId || account.accountType || 'account';
-  const items = collectionItemsFor(account, kind)
-    .sort((a, b) => (a.sub || a.name).localeCompare(b.sub || b.name) || a.name.localeCompare(b.name));
-
-  collectionState = { kind, ign, items };
-  el('collectionModalTitle').textContent =
-    `Showing owned ${kind === 'champions' ? 'champs' : 'skins'} for: ${ign}`;
-  el('collectionSearch').value = '';
-  el('collectionSearch').placeholder = kind === 'champions' ? 'Search champions…' : 'Search skins…';
-  // Reveal the modal BEFORE building the grid so lazy-loaded images have a real
-  // viewport to intersect — images rendered into a display:none container never
-  // start loading, which is why the grid was showing as text only.
-  el('collectionModal').classList.remove('hidden');
-  renderCollectionGrid('');
-  el('collectionSearch').focus();
-}
-
-function renderCollectionGrid(query) {
-  if (!collectionState) return;
-  const grid = el('collectionGrid');
-  grid.innerHTML = '';
-  const q = query.trim().toLowerCase();
-  const filtered = collectionState.items.filter(
-    (it) => !q || it.name.toLowerCase().includes(q) || (it.sub && it.sub.toLowerCase().includes(q))
-  );
-
-  el('collectionCount').textContent =
-    `${filtered.length}${q ? ` of ${collectionState.items.length}` : ''}`;
-
-  if (!filtered.length) {
-    grid.innerHTML = '<div class="collection-empty">No matches.</div>';
-    return;
-  }
-
-  for (const it of filtered) {
-    const cell = document.createElement('div');
-    cell.className = `collection-item${collectionState.kind === 'skins' ? ' skin' : ''}`;
-    if (it.img) {
-      const img = document.createElement('img');
-      img.alt = '';
-      img.loading = 'lazy';
-      // Hide the cell's image slot if the art 404s (a brand-new skin CDragon
-      // hasn't picked up, or an odd non-champion entry) rather than leaving a
-      // broken-image box.
-      img.addEventListener('error', () => { img.remove(); cell.classList.add('no-art'); });
-      img.src = it.img;
-      cell.appendChild(img);
-    } else {
-      cell.classList.add('no-art');
-    }
-    const name = document.createElement('span');
-    name.className = 'collection-name';
-    name.textContent = it.name;
-    cell.appendChild(name);
-    if (it.sub && collectionState.kind === 'skins' && it.sub !== it.name) {
-      const sub = document.createElement('span');
-      sub.className = 'collection-sub';
-      sub.textContent = it.sub;
-      cell.appendChild(sub);
-    }
-    grid.appendChild(cell);
-  }
-}
-
-function closeCollectionModal() {
-  el('collectionModal').classList.add('hidden');
-  collectionState = null;
-}
-
-// ---------------------------------------------------------------------------
-// Data fetching
-// ---------------------------------------------------------------------------
-export async function refreshOne(id) {
-  const account = accounts.find((a) => a.id === id);
-  if (!account) return;
-  if (keyFormatInvalid()) {
-    account._error = 'EXPIRED_KEY';
-    render();
-    return;
-  }
-  account._loading = true;
-  account._error = null;
-  render();
-
-  const result = await window.api.fetchAccountData(id);
-  account._loading = false;
-  if (result.ok) {
-    account.cache = result.data;
-    account.sessionLP = result.sessionLP;
-    account.goalProgress = result.goalProgress;
-    account.netLpToday = result.netLpToday;
-    account.playtimeToday = result.playtimeToday;
-    // The main process may have just learned a Ranked 5s queue ID — pick it
-    // up now rather than at the next launch (labels/dimming in Last 5 games).
-    if (Array.isArray(result.fivesQueueIds)) settings.fivesQueueIds = result.fivesQueueIds;
-    account._error = null;
-    // A success is proof the key is live — this alone drops the banner (see
-    // keyLooksMissing), so stale per-account "expired" errors elsewhere no
-    // longer need clearing.
-    setKeyKnownGood(true);
-  } else {
-    account._error = result.error;
-    if (result.error === 'EXPIRED_KEY' || result.error === 'NO_KEY') setKeyKnownGood(false);
-  }
-  render();
-
-  // The ↻ button should also pull this account's BE / champs / skins if it's
-  // the one signed in on this PC — that data comes from the League Client, not
-  // the Riot API, so the normal fetch above never touches it. Not awaited: it
-  // can chain several slow LCU probes and refreshOne has nothing to do with
-  // the result (the inventory-mirror in refreshActiveAccount re-renders).
-  if (signedInAccountStatus && signedInAccountStatus.matchedAccountId === id) {
-    refreshActiveAccount(true);
-  }
-}
-
-// Guards against two refreshAll() runs overlapping (e.g. the on-launch
-// refresh still working through accounts when the user hits "Refresh all" or
-// Ctrl+R) — without this, both loops fetch the same accounts concurrently,
-// which doubles up on the rate limit and races on saving accounts.json,
-// where whichever IPC call finishes last silently wins over the other.
-let refreshAllInProgress = false;
-// Set when refreshAll() is asked to run while one's already going. Rather than
-// silently dropping that request (which is how pasting a fresh key mid-refresh
-// used to leave every already-processed card stuck on its stale EXPIRED_KEY
-// error until the user manually hit "Refresh all" again), the in-flight loop
-// picks this up and does one more full pass — this time with the new key.
-let refreshAllQueued = false;
-
-export async function refreshAll() {
-  if (refreshAllInProgress) {
-    refreshAllQueued = true;
-    return;
-  }
-  refreshAllInProgress = true;
-  try {
-    do {
-      refreshAllQueued = false;
-      render(); // show cached data immediately
-      for (const account of accounts) {
-        // Sequential to stay comfortably under the dev-key rate limit.
-        await refreshOne(account.id);
-      }
-      // One check for the whole batch (not per-account) — picks up any account
-      // that's newly known to the widget without hammering the rate limit.
-      mastery = await window.api.syncMastery();
-      renderMastery();
-    } while (refreshAllQueued);
-  } finally {
-    refreshAllInProgress = false;
-  }
-}
-
-export async function signInAccount(id, btn) {
-  const account = accounts.find((a) => a.id === id);
-  if (!account) return;
-  if (!account.loginUsername) {
-    alert('Add a Riot Account ID (login username) under ✎ Edit first — that\'s what gets copied for sign-in.');
-    return;
-  }
-
-  await window.api.copyToClipboard(account.loginUsername);
-  const result = await window.api.launchRiotClient();
-
-  if (btn) {
-    const original = btn.textContent;
-    btn.textContent = result.ok ? '✓' : '⚠';
-    setTimeout(() => { btn.textContent = original; }, 1500);
-  }
-
-  if (!result.ok) {
-    alert(
-      result.error === 'CLIENT_NOT_FOUND'
-        ? 'Username copied to clipboard, but the Riot Client wasn\'t found automatically. Open it yourself and paste your username.'
-        : `Username copied to clipboard, but launching the Riot Client failed: ${result.error}`
-    );
-  }
-}
-
-// Decryption and the clipboard write both happen in the main process (see
-// accounts:copyPassword) — the plaintext password is never sent down to
-// this renderer at all, it just lands directly on the OS clipboard for a
-// manual paste into the Riot Client's password field.
-export async function copyAccountPassword(id, btn) {
-  const result = await window.api.copyAccountPassword(id);
-
-  if (btn) {
-    const original = btn.textContent;
-    btn.textContent = result.ok ? '✓' : '⚠';
-    setTimeout(() => { btn.textContent = original; }, 1500);
-  }
-
-  if (!result.ok && result.error !== 'NO_PASSWORD') {
-    alert(`Couldn't copy the saved password: ${result.error}`);
-  }
-}
-
-function renderMastery() {
-  const widget = el('masteryWidget');
-  // Keep the widget (and its ↻ button) visible whenever there's an account to
-  // compute it for — hiding it entirely whenever data's missing would strand
-  // anyone whose last refresh attempt failed, with no way to retry.
-  if (accounts.length === 0) {
-    widget.classList.add('hidden');
-    return;
-  }
-  widget.classList.remove('hidden');
-
-  const chipsEl = el('masteryChips');
-  chipsEl.innerHTML = '';
-
-  const hasData = mastery && mastery.topChampions && mastery.topChampions.length > 0;
-  if (hasData) {
-    for (const champ of mastery.topChampions) {
-      const chip = document.createElement('span');
-      chip.className = 'mastery-chip';
-      // Mastery data computed before this feature existed won't have
-      // championIcon yet (it'll show up once the weekly/manual refresh
-      // recomputes it) — falls back to the text-only chip rather than an
-      // empty gap where the picture would be.
-      if (champ.championIcon) {
-        const img = document.createElement('img');
-        img.className = 'mastery-chip-icon';
-        img.src = champ.championIcon;
-        img.alt = '';
-        // A renamed/retired champion key 404ing shouldn't leave a broken-image
-        // glyph sitting in the chip — just drop back to text-only for that one.
-        img.addEventListener('error', () => img.remove(), { once: true });
-        chip.appendChild(img);
-      }
-      const label = document.createElement('span');
-      label.textContent = `${champ.championName}: ${champ.total.toLocaleString()}`;
-      chip.appendChild(label);
-      chipsEl.appendChild(chip);
-    }
-    el('masteryUpdated').textContent = `Updated ${timeAgo(mastery.fetchedAt)}`;
-  } else {
-    const chip = document.createElement('span');
-    chip.className = 'mastery-chip';
-    chip.textContent = 'Not calculated yet — click ↻';
-    chipsEl.appendChild(chip);
-    el('masteryUpdated').textContent = '';
-  }
-}
-
 // Who's currently signed in to the Riot/League Client on this PC — local
 // machine state Riot's web API can't see, so this only works while that
 // client is actually running here (see lib/leagueClientApi.js).
@@ -828,65 +370,6 @@ async function signOutActiveAccount(e) {
   }, 2000);
 }
 
-async function refreshMastery() {
-  const btn = el('masteryRefreshBtn');
-  btn.disabled = true;
-  const original = btn.textContent;
-  btn.textContent = '…';
-  mastery = await window.api.refreshMastery();
-  renderMastery();
-  btn.textContent = original;
-  btn.disabled = false;
-}
-
-// Always states the password situation explicitly, in every branch — the bug
-// this is guarding against is someone assuming passwords are in a backup
-// (because the feature exists and looks configured) when they actually
-// aren't, with nothing ever having said so out loud.
-const UNDO_WINDOW_MS = 8000;
-let pendingUndo = null; // { account, index, timeoutId }
-
-export async function deleteAccount(id) {
-  const index = accounts.findIndex((a) => a.id === id);
-  if (index === -1) return;
-  const account = accounts[index];
-
-  // Only one undo slot — a prior pending delete just becomes permanent.
-  if (pendingUndo) clearTimeout(pendingUndo.timeoutId);
-
-  setAccounts(await window.api.deleteAccount(id));
-  render();
-
-  const timeoutId = setTimeout(() => {
-    pendingUndo = null;
-    el('undoToast').classList.add('hidden');
-  }, UNDO_WINDOW_MS);
-  pendingUndo = { account, index, timeoutId };
-
-  const name = account.accountType || account.riotId || 'Account';
-  el('undoToastText').textContent = `${name} deleted.`;
-  el('undoToast').classList.remove('hidden');
-}
-
-async function undoDelete() {
-  if (!pendingUndo) return;
-  clearTimeout(pendingUndo.timeoutId);
-  const { account, index } = pendingUndo;
-  pendingUndo = null;
-  el('undoToast').classList.add('hidden');
-
-  // The main process refuses an Undo that would duplicate an Account added
-  // since the delete, or one that arrives after the undo window has closed;
-  // either way the deleted Account stays deleted.
-  const result = await window.api.restoreAccount(account, index);
-  if (!result || !result.ok) {
-    alert(`Couldn't undo: ${friendlyError(result && result.error)}`);
-    return;
-  }
-  setAccounts(result.accounts);
-  render();
-}
-
 // ---------------------------------------------------------------------------
 // Modals
 // ---------------------------------------------------------------------------
@@ -910,7 +393,7 @@ function setAccountTypeField(accountType) {
   select.value = accountType;
 }
 
-export function openAccountModal(id) {
+function openAccountModal(id) {
   editingId = id || null;
   const isEdit = Boolean(id);
   el('accountModalTitle').textContent = isEdit ? 'Edit account' : 'Add account';
@@ -1026,17 +509,6 @@ function setupTagEditor() {
   input.addEventListener('input', () => { if (input.value.includes(',')) commitTagInput(); });
   // Anything typed but not yet committed still counts when focus leaves.
   input.addEventListener('blur', () => { if (input.value.trim()) commitTagInput(); });
-}
-
-// --- CSV export -----------------------------------------------------------------
-
-async function exportCsv() {
-  const result = await window.api.exportAccountsCsv();
-  if (result.ok) {
-    alert(`Exported ${result.count} account${result.count === 1 ? '' : 's'} to:\n${result.filePath}`);
-  } else if (result.error !== 'CANCELED') {
-    alert(`Couldn't export the CSV: ${result.error}`);
-  }
 }
 
 const MODAL_CLOSERS = {
@@ -1357,15 +829,8 @@ function wireEvents() {
 }
 
 // Handed to the feature modules (see entryActions in ./renderer/shared.js).
-entryActions.render = render;
-entryActions.refreshOne = refreshOne;
-entryActions.refreshAll = refreshAll;
-entryActions.signInAccount = signInAccount;
-entryActions.copyAccountPassword = copyAccountPassword;
-entryActions.deleteAccount = deleteAccount;
 entryActions.openAccountModal = openAccountModal;
-entryActions.openCollectionModal = openCollectionModal;
-entryActions.loadChampionCatalog = loadChampionCatalog;
-entryActions.championName = championName;
+entryActions.renderActiveAccount = renderActiveAccount;
+entryActions.refreshActiveAccount = refreshActiveAccount;
 
 init();

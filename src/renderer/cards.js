@@ -10,13 +10,16 @@
 // ---------------------------------------------------------------------------
 
 import {
-  accounts, regions, button, escapeHtml, titleCase, friendlyError, finiteOrNull,
-  queueName, timeAgo, rankLabel, lpDeltaQueueName, APEX_TIERS, accountTags, tagChip, makeKeyboardClickable,
+  accounts, regions, button, escapeHtml, titleCase, friendlyError, finiteOrNull, queueName,
+  timeAgo, rankLabel, lpDeltaQueueName, APEX_TIERS, accountTags, tagChip, makeKeyboardClickable,
   cardsEl, sortBy, signedInAccountStatus, entryActions,
 } from './shared.js';
-import { todayBadge } from './today.js';
+import { copyAccountPassword, deleteAccount, refreshOne, signInAccount } from './accountActions.js';
+import { render } from './accountList.js';
+import { openCollectionModal } from './collection.js';
 import { isTagFiltered, toggleTagFilter } from './filters.js';
 import { openGameModal } from './gameDetails.js';
+import { todayBadge } from './today.js';
 
 // Id of the card being dragged (see wireCardDragAndDrop), null otherwise.
 let draggedAccountId = null;
@@ -91,7 +94,7 @@ async function toggleFavorite(account) {
     account.favorite = !account.favorite;
     alert(friendlyError(result && result.error));
   }
-  entryActions.render();
+  render();
 }
 
 async function reorderAccounts(draggedId, targetId) {
@@ -101,7 +104,7 @@ async function reorderAccounts(draggedId, targetId) {
 
   const toIdx = accounts.findIndex((a) => a.id === targetId);
   accounts.splice(toIdx === -1 ? fromIdx : toIdx, 0, moved);
-  entryActions.render();
+  render();
 
   await window.api.reorderAccounts(accounts.map((a) => a.id));
 }
@@ -185,13 +188,13 @@ export function buildCard(account) {
   headActions.className = 'card-head-actions';
   const opggBtn = button('📊', 'btn btn-ghost btn-small', () => openOpgg(account, data));
   opggBtn.title = 'Open on op.gg';
-  const signInBtn = button('🔑', 'btn btn-ghost btn-small', (e) => entryActions.signInAccount(account.id, e.currentTarget));
+  const signInBtn = button('🔑', 'btn btn-ghost btn-small', (e) => signInAccount(account.id, e.currentTarget));
   signInBtn.title = 'Copy login username & launch Riot Client';
-  const refreshBtn = button('↻', 'btn btn-ghost btn-small', () => entryActions.refreshOne(account.id));
+  const refreshBtn = button('↻', 'btn btn-ghost btn-small', () => refreshOne(account.id));
   refreshBtn.title = 'Refresh this account';
   const editBtn = button('✎', 'btn btn-ghost btn-small', () => entryActions.openAccountModal(account.id));
   editBtn.title = 'Edit';
-  const delBtn = button('🗑', 'btn btn-danger btn-small', () => entryActions.deleteAccount(account.id));
+  const delBtn = button('🗑', 'btn btn-danger btn-small', () => deleteAccount(account.id));
   delBtn.title = 'Delete';
   // The visible labels are emoji/symbols — give each a real accessible name.
   for (const b of [opggBtn, signInBtn, refreshBtn, editBtn, delBtn]) b.setAttribute('aria-label', b.title);
@@ -200,7 +203,7 @@ export function buildCard(account) {
   // to copy otherwise. Paste username (🔑 above), tab to the password
   // field, click this.
   if (account.hasPassword) {
-    const pwBtn = button('🔒', 'btn btn-ghost btn-small', (e) => entryActions.copyAccountPassword(account.id, e.currentTarget));
+    const pwBtn = button('🔒', 'btn btn-ghost btn-small', (e) => copyAccountPassword(account.id, e.currentTarget));
     pwBtn.title = 'Copy saved password';
     pwBtn.setAttribute('aria-label', pwBtn.title);
     headActions.appendChild(pwBtn);
@@ -529,7 +532,7 @@ function buildInventoryBlock(account) {
       if (inv.ownedChampionIds && inv.ownedChampionIds.length) {
         item.classList.add('inv-clickable');
         item.title = 'Show owned champions';
-        item.addEventListener('click', () => entryActions.openCollectionModal(account, 'champions'));
+        item.addEventListener('click', () => openCollectionModal(account, 'champions'));
         makeKeyboardClickable(item, item.title);
       }
       block.appendChild(item);
@@ -539,7 +542,7 @@ function buildInventoryBlock(account) {
       const item = invItem('Skins', inv.ownedSkins.length);
       item.classList.add('inv-clickable');
       item.title = 'Show owned skins';
-      item.addEventListener('click', () => entryActions.openCollectionModal(account, 'skins'));
+      item.addEventListener('click', () => openCollectionModal(account, 'skins'));
       makeKeyboardClickable(item, item.title);
       block.appendChild(item);
     }

@@ -1,7 +1,8 @@
 'use strict';
 
 // Backup in the renderer (src/renderer/backup.js): restoring from a file or
-// from the cloud, and what the player is told when a restore is refused.
+// from the cloud, what the player is told when a restore is refused, and CSV
+// export feedback.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -50,4 +51,21 @@ test('the newer-backup message is written once, in the shared readable-error loo
   assert.equal(count, 1);
   const R = loadRenderer();
   assert.match(R.friendlyError('NEWER_BACKUP_VERSION'), /newer version of the app/);
+});
+
+test('CSV export: success, failure and cancel feedback', async () => {
+  let next;
+  const R = loadRenderer({ exportAccountsCsv: async () => next });
+  next = { ok: true, filePath: 'C:\\x\\a.csv', count: 1 };
+  await R.exportCsv();
+  assert.equal(R.alerts.pop(), 'Exported 1 account to:\nC:\\x\\a.csv');
+  next = { ok: true, filePath: 'b.csv', count: 3 };
+  await R.exportCsv();
+  assert.match(R.alerts.pop(), /^Exported 3 accounts/);
+  next = { ok: false, error: "EBUSY: resource busy or locked, open 'b.csv'" };
+  await R.exportCsv();
+  assert.match(R.alerts.pop(), /^Couldn't export the CSV: EBUSY/);
+  next = { ok: false, error: 'CANCELED' };
+  await R.exportCsv();
+  assert.equal(R.alerts.length, 0);
 });

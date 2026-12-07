@@ -5,9 +5,7 @@
 // closeGameModal(). Also exports POSITION_NAMES for the live game panel.
 // ---------------------------------------------------------------------------
 
-import {
-  el, friendlyError, queueName, timeAgo, node, icon, formatClock,
-} from './shared.js';
+import { el, friendlyError, queueName, timeAgo, node, icon, formatClock } from './shared.js';
 
 // Opens immediately with a loading line, then fills in from riot:matchDetails
 // (one match-v5 call, cached for the session in the main process). Every

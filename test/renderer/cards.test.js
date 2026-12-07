@@ -95,17 +95,6 @@ test('N2/N7: a restored account (sessionLP/goalProgress/todayMatches null) rende
   assert.match(R.formatNetLpToday(R.todayNetLpFor(undefined, 'solo')), /No LP tracked/);
 });
 
-test('N14: refreshOne picks up fivesQueueIds and playtimeToday from the result', async () => {
-  const R = loadRenderer({
-    fetchAccountData: async () => ({ ok: true, data: { ign: 'A#1' }, sessionLP: null, goalProgress: null, netLpToday: null,
-      playtimeToday: { date: '2026-01-01', seconds: 60 }, fivesQueueIds: [3140] }),
-  });
-  R.run("settings = { apiKeySet: true, apiKeyFormatOk: true, fivesQueueIds: [] }; accounts = [{ id: 'a', accountType: 'Main', riotId: 'A#1', region: 'oce' }]");
-  await R.refreshOne('a');
-  assert.deepEqual([...R.run('settings.fivesQueueIds')], [3140]);
-  assert.deepEqual({ ...R.run('accounts[0].playtimeToday') }, { date: '2026-01-01', seconds: 60 });
-});
-
 // ---------------------------------------------------------------------------
 // Notes and note drafts across render()
 // ---------------------------------------------------------------------------
