@@ -216,6 +216,20 @@ describe('riot-data IPC', () => {
       assert.equal(store.getAccounts()[0].lpLog.length, 1);
     });
 
+    await t.test('an Account renamed since it was added is matched by its last fetched name, as the live game does', async (t) => {
+      reset(t);
+      seed({ riotId: 'Old#1', cache: { puuid: 'api-a', ign: 'New#1' } });
+      lcuFake.next = {
+        signedIn: true, puuid: 'raw-client', gameName: 'New', tagLine: '1', region: 'oce', gameJustEnded: true, lpDelta: delta,
+        standing: { puuid: 'raw-client', riotId: 'New#1', honorLevel: 3, honorCheckpoint: 0, rewardsLocked: false, restrictions: [], restrictionsKnown: true, fetchedAt: NOW },
+      };
+      const res = await invoke(ch.LEAGUE_CLIENT_STATUS);
+      assert.equal(res.matchedAccountId, 'a1');
+      assert.equal(res.standingAccountId, 'a1');
+      assert.equal(store.getAccounts()[0].lpLog.length, 1);
+      assert.equal(store.getAccounts()[0].standing.honorLevel, 3);
+    });
+
     // One Riot ID tracked on two Regions: client data goes to the Account for
     // the client's Region, and to neither when that Region is unknown.
     const twoRegions = () => {

@@ -87,6 +87,14 @@ describe('live game IPC', () => {
     assert.deepEqual(sent.active, [['api-resolved-Main', 'na']]);
   });
 
+  test('an Account renamed since it was added is found by its last fetched name', async () => {
+    store.saveAccounts([{ id: 'a', riotId: 'Old#1', region: 'euw', cache: { puuid: 'api-renamed', ign: 'New#1' } }]);
+    ctx = { phase: 'InProgress', puuid: 'client-new', gameName: 'New', tagLine: '1' };
+    await invoke(ch.LIVE_GAME);
+    assert.deepEqual(sent.resolved, [], 'tracked: no lookup');
+    assert.deepEqual(sent.active, [['api-renamed', 'euw']]);
+  });
+
   test("an untracked account is resolved by Riot ID in the client's Region", async () => {
     store.saveAccounts([]);
     ctx = { phase: 'InProgress', puuid: 'client-x', gameName: 'Someone', tagLine: 'EUW', region: 'euw' };

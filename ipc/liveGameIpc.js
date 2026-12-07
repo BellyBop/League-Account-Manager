@@ -23,7 +23,7 @@ function registerLiveGameIpc() {
       // with that unknown the player is treated as untracked. The lookup's
       // puuid is left out, for the reason above.
       const { riotId, region: clientRegion } = signedInLookup(ctx);
-      const tracked = findSignedInAccount(getAccounts(), { riotId, region: clientRegion, alsoCachedName: true });
+      const tracked = findSignedInAccount(getAccounts(), { riotId, region: clientRegion });
       const region = (tracked && tracked.region) || clientRegion || settings.defaultRegion || 'oce';
       // The puuid the Riot API knows this player by, for this API key: the
       // card's (resolved through this key), else looked up by Riot ID.
