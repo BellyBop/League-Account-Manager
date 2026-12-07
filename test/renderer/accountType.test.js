@@ -83,3 +83,73 @@ test('signed-in status shows the matched account\'s Account Type', () => {
     activeAccountStatus = { signedIn: true, ign: 'A#1', matchedAccountType: 'Main', matchedAccountId: 'a' }; pushTrayStatus()`);
   assert.equal(sent.pop().signedIn, 'A#1 (Main)');
 });
+
+// The Type field as a browser has it: a <select> holding Smurf and Main.
+// Like a real select, setting a value no option has leaves it empty.
+function asTypeSelect(R) {
+  const select = R.byId('fieldAccountType');
+  for (const v of ['Smurf', 'Main']) {
+    const opt = R.document.createElement('option');
+    opt.value = v;
+    opt.textContent = v;
+    select.appendChild(opt);
+  }
+  let selected = null;
+  Object.defineProperty(select, 'value', {
+    get: () => (selected && selected.parent === select ? selected.value : ''),
+    set: (v) => { selected = select.children.find((o) => o.tagName === 'OPTION' && o.value === v) || null; },
+  });
+  return select;
+}
+const optionValues = (select) => select.children.filter((o) => o.tagName === 'OPTION').map((o) => o.value);
+
+function editUnlistedType() {
+  const updates = [];
+  const added = [];
+  const R = loadRenderer({
+    updateAccount: async (id, changes) => { updates.push(changes); return { ok: true, accounts: [] }; },
+    addAccount: async (a) => { added.push(a); return { ok: true, accounts: [{ id: 'n', ...a }] }; },
+    getAccounts: async () => [],
+  });
+  R.run(`settings = { defaultRegion: 'oce' }; accounts = [
+    { id: 'a', accountType: 'Duo & Flex', riotId: 'A#1', region: 'oce', tags: [] },
+    { id: 'b', accountType: 'Main', riotId: 'B#1', region: 'oce', tags: [] },
+  ]`);
+  const select = asTypeSelect(R);
+  const save = async () => { R.saveAccountModal(); await new Promise((r) => setImmediate(r)); };
+  return { R, select, updates, added, save };
+}
+
+test('editing an Account whose type the dropdown does not list shows that type, and saving keeps it', async () => {
+  const { R, select, updates, save } = editUnlistedType();
+  R.openAccountModal('a');
+  assert.equal(select.value, 'Duo & Flex');
+
+  await save();
+  assert.equal(updates[0].accountType, 'Duo & Flex');
+});
+
+test('that Account can still be switched to Main', async () => {
+  const { R, select, updates, save } = editUnlistedType();
+  R.openAccountModal('a');
+  select.value = 'Main';
+
+  await save();
+  assert.equal(updates[0].accountType, 'Main');
+});
+
+test('the unlisted type is not offered for the next Account or a new one', async () => {
+  const { R, select, added, save } = editUnlistedType();
+  R.openAccountModal('a');
+  R.openAccountModal('b');
+  assert.deepEqual(optionValues(select), ['Smurf', 'Main']);
+  assert.equal(select.value, 'Main');
+
+  R.openAccountModal('a');
+  R.openAccountModal();
+  assert.deepEqual(optionValues(select), ['Smurf', 'Main']);
+  assert.equal(select.value, 'Smurf');
+  R.byId('fieldRiotId').value = 'New#1';
+  await save();
+  assert.equal(added[0].accountType, 'Smurf');
+});

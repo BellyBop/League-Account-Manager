@@ -1242,6 +1242,26 @@ async function undoDelete() {
 // ---------------------------------------------------------------------------
 // Modals
 // ---------------------------------------------------------------------------
+// The Type dropdown lists Smurf and Main, but older data and backups can hold
+// any text. Setting a select to a value it has no option for leaves it empty
+// (which saves as the default), so an unlisted stored type gets an option of
+// its own while that Account is open. It is removed on the next open.
+function setAccountTypeField(accountType) {
+  const select = el('fieldAccountType');
+  for (const opt of select.querySelectorAll('option')) {
+    if (opt.dataset.unlisted !== undefined) opt.remove();
+  }
+  const listed = [...select.querySelectorAll('option')].some((opt) => opt.value === accountType);
+  if (!listed) {
+    const opt = document.createElement('option');
+    opt.value = accountType;
+    opt.textContent = accountType;
+    opt.dataset.unlisted = '';
+    select.appendChild(opt);
+  }
+  select.value = accountType;
+}
+
 export function openAccountModal(id) {
   editingId = id || null;
   const isEdit = Boolean(id);
@@ -1257,7 +1277,7 @@ export function openAccountModal(id) {
 
   if (isEdit) {
     const a = accounts.find((x) => x.id === id);
-    el('fieldAccountType').value = a.accountType || DEFAULT_ACCOUNT_TYPE;
+    setAccountTypeField(a.accountType || DEFAULT_ACCOUNT_TYPE);
     el('fieldRiotId').value = a.riotId || '';
     el('fieldRegion').value = a.region || settings.defaultRegion;
     el('fieldEmail').value = a.email || '';
@@ -1268,7 +1288,7 @@ export function openAccountModal(id) {
     setModalTags(accountTags(a));
     el('fieldRemovePasswordRow').classList.toggle('hidden', !a.hasPassword);
   } else {
-    el('fieldAccountType').value = DEFAULT_ACCOUNT_TYPE;
+    setAccountTypeField(DEFAULT_ACCOUNT_TYPE);
     el('fieldRiotId').value = '';
     el('fieldRegion').value = settings.defaultRegion || 'oce';
     el('fieldEmail').value = '';
