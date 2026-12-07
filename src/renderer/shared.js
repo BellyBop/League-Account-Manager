@@ -20,6 +20,38 @@ export function setAccounts(value) { accounts = value; }
 export function setSettings(value) { settings = value; }
 export function setRegions(value) { regions = value; }
 
+// The Account list element: render() fills it, cards.js reads it.
+export const cardsEl = el('cards');
+// The sort picked in the toolbar; '' = manual/drag order (see compareBySort).
+export let sortBy = '';
+// What the main process last reported about the Signed-in Account (see
+// leagueClient:status), or null before the first poll.
+export let signedInAccountStatus = null;
+export let appVersion = '';
+// Data Dragon champion list (numeric id -> { key, name }), for labelling an
+// account's owned-champion / owned-skin ID lists. Pictures come from Community
+// Dragon by numeric id and don't need this.
+export let championById = new Map();
+// Set true the moment any Riot call succeeds (a per-account refresh, or the
+// validate probe after pasting a key) and false when one comes back 401/403.
+// A Riot dev-key 401/403 is always key-wide, so one success is enough to treat
+// the key as live and drop the banner, even while stale per-account "expired"
+// errors from the previous key linger (they'd otherwise keep the banner up
+// forever). It can go stale if the key expires mid-session with no refresh
+// after — same as before this flag existed; the next manual refresh corrects it.
+export let keyKnownGood = false;
+
+export function setKeyKnownGood(value) { keyKnownGood = value; }
+export function setSortBy(value) { sortBy = value; }
+export function setSignedInAccountStatus(value) { signedInAccountStatus = value; }
+export function setAppVersion(value) { appVersion = value; }
+export function setChampionById(value) { championById = value; }
+
+// Functions the entry module owns that feature modules call (re-render the
+// list, open the account modal, ...). The entry fills this in when it loads,
+// so no feature module imports the entry.
+export const entryActions = {};
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------

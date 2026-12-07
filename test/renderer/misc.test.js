@@ -358,23 +358,23 @@ test('tray status push', async (t) => {
   const card = (extra) => ({ id: 'a', accountType: 'Main', riotId: 'A#1', ...extra });
 
   await t.test('signed out, then signed in on a tracked account, sends only real changes', () => {
-    R.run('activeAccountStatus = { signedIn: false }; pushTrayStatus()');
+    R.run('signedInAccountStatus = { signedIn: false }; pushTrayStatus()');
     assert.deepEqual({ ...sent.pop() }, { signedIn: null, today: null });
     R.run('pushTrayStatus()');
     assert.equal(sent.length, 0, 'deduplicated');
     R.run(`accounts = [${JSON.stringify(card({ sessionLP: { solo: { wins: 2, losses: 1 } }, netLpToday: { solo: { total: 18, gamesCounted: 3 } } }))}];
-      activeAccountStatus = { signedIn: true, ign: 'A#1', matchedAccountType: 'Main', matchedAccountId: 'a' }; pushTrayStatus()`);
+      signedInAccountStatus = { signedIn: true, ign: 'A#1', matchedAccountType: 'Main', matchedAccountId: 'a' }; pushTrayStatus()`);
     assert.deepEqual({ ...sent.pop() }, { signedIn: 'A#1 (Main)', today: '2W 1L · +18 LP' });
   });
 
   await t.test('a signed-in account that is not tracked shows its IGN and no day', () => {
-    R.run("activeAccountStatus = { signedIn: true, ign: 'Other#9', matchedAccountType: null, matchedAccountId: null }; pushTrayStatus()");
+    R.run("signedInAccountStatus = { signedIn: true, ign: 'Other#9', matchedAccountType: null, matchedAccountId: null }; pushTrayStatus()");
     assert.deepEqual({ ...sent.pop() }, { signedIn: 'Other#9', today: null });
   });
 
   await t.test('render() after a refresh that changes the day pushes the new numbers', () => {
     R.run(`accounts = [${JSON.stringify(card({ sessionLP: { solo: { wins: 2, losses: 1 } } }))}];
-      activeAccountStatus = { signedIn: true, ign: 'A#1', matchedAccountType: 'Main', matchedAccountId: 'a' }; render()`);
+      signedInAccountStatus = { signedIn: true, ign: 'A#1', matchedAccountType: 'Main', matchedAccountId: 'a' }; render()`);
     sent.length = 0;
     R.run('accounts[0].sessionLP = { solo: { wins: 3, losses: 1 } }; render()');
     assert.deepEqual({ ...sent.pop() }, { signedIn: 'A#1 (Main)', today: '3W 1L' });

@@ -76,19 +76,19 @@ test('live panel: champ select, hidden teammates note, starting and error states
 test('live panel: only asked for in live phases, and only for the signed-in account', async () => {
   let calls = 0;
   api.getLiveGame = async () => { calls += 1; return { ok: true, state: 'starting' }; };
-  R.run("activeAccountStatus = { signedIn: true, phase: 'Lobby' }");
+  R.run("signedInAccountStatus = { signedIn: true, phase: 'Lobby' }");
   await R.updateLivePanel();
   assert.equal(calls, 0);
   assert.equal(R.byId('livePanel').classList.contains('hidden'), true);
-  R.run("activeAccountStatus = { signedIn: false, phase: 'InProgress' }");
+  R.run("signedInAccountStatus = { signedIn: false, phase: 'InProgress' }");
   await R.updateLivePanel();
   assert.equal(calls, 0, 'nobody signed in');
-  R.run("activeAccountStatus = { signedIn: true, phase: 'InProgress' }");
+  R.run("signedInAccountStatus = { signedIn: true, phase: 'InProgress' }");
   await R.updateLivePanel();
   await settle();
   assert.equal(calls, 1);
   assert.equal(R.byId('liveTitle').textContent, 'Game starting');
-  R.run("activeAccountStatus = { signedIn: true, phase: 'EndOfGame' }");
+  R.run("signedInAccountStatus = { signedIn: true, phase: 'EndOfGame' }");
   await R.updateLivePanel();
   assert.equal(R.byId('livePanel').classList.contains('hidden'), true, 'hidden once the game is over');
 });
@@ -147,7 +147,7 @@ test('live panel: champ select keeps exactly one 5 s re-poll pending; it stops w
   let calls = 0;
   let view = champSelect;
   api.getLiveGame = async () => { calls += 1; return view; };
-  R.run("activeAccountStatus = { signedIn: true, phase: 'ChampSelect' }");
+  R.run("signedInAccountStatus = { signedIn: true, phase: 'ChampSelect' }");
   await R.updateLivePanel();
   await R.updateLivePanel(); // the 15 s poll lands too
   assert.equal(timeoutsOf(5000), 1);
@@ -162,7 +162,7 @@ test('live panel: champ select keeps exactly one 5 s re-poll pending; it stops w
   view = champSelect;
   await R.updateLivePanel();
   assert.equal(timeoutsOf(5000), 1);
-  R.run("activeAccountStatus = { signedIn: true, phase: 'Lobby' }");
+  R.run("signedInAccountStatus = { signedIn: true, phase: 'Lobby' }");
   await R.updateLivePanel();
   assert.equal(timeoutsOf(5000), 0);
   assert.equal(calls, 4);
@@ -173,7 +173,7 @@ test('live panel: overlapping polls never run two live:game requests at once', a
   let inFlight = 0;
   let maxInFlight = 0;
   api.getLiveGame = async () => { inFlight += 1; maxInFlight = Math.max(maxInFlight, inFlight); const v = await d.promise; inFlight -= 1; return v; };
-  R.run("activeAccountStatus = { signedIn: true, phase: 'InProgress' }");
+  R.run("signedInAccountStatus = { signedIn: true, phase: 'InProgress' }");
   const p1 = R.updateLivePanel();
   const p2 = R.updateLivePanel();
   const p3 = R.updateLivePanel();
@@ -187,11 +187,11 @@ test('live panel: re-entering a live phase while a stale request is still in fli
     const d = deferred();
     let calls = 0;
     api.getLiveGame = () => { calls += 1; return calls === 1 ? d.promise : Promise.resolve(champSelect); };
-    R.run("activeAccountStatus = { signedIn: true, phase: 'ChampSelect' }");
+    R.run("signedInAccountStatus = { signedIn: true, phase: 'ChampSelect' }");
     const p1 = R.updateLivePanel();
-    R.run("activeAccountStatus = { signedIn: true, phase: 'Lobby' }");
+    R.run("signedInAccountStatus = { signedIn: true, phase: 'Lobby' }");
     await R.updateLivePanel(); // dodge
-    R.run("activeAccountStatus = { signedIn: true, phase: 'ChampSelect' }");
+    R.run("signedInAccountStatus = { signedIn: true, phase: 'ChampSelect' }");
     await R.updateLivePanel(); // requeued, popped instantly
     d.resolve(champSelect);
     await p1;
@@ -222,7 +222,7 @@ test('N57 re-check: any number of calls during one in-flight request cause exact
   const d = deferred();
   let calls = 0;
   api.getLiveGame = () => { calls += 1; return calls === 1 ? d.promise : Promise.resolve(champSelect); };
-  R.run("activeAccountStatus = { signedIn: true, phase: 'ChampSelect' }");
+  R.run("signedInAccountStatus = { signedIn: true, phase: 'ChampSelect' }");
   const p = R.updateLivePanel();
   for (let i = 0; i < 5; i++) await R.updateLivePanel();
   d.resolve(champSelect);
@@ -238,7 +238,7 @@ test('N57 re-check: any number of calls during one in-flight request cause exact
   api.getLiveGame = () => { calls += 1; return d2.promise; };
   const p2 = R.updateLivePanel();
   await R.updateLivePanel(); // sets liveRerun
-  R.run("activeAccountStatus = { signedIn: true, phase: 'EndOfGame' }");
+  R.run("signedInAccountStatus = { signedIn: true, phase: 'EndOfGame' }");
   d2.resolve(inGame);
   await p2;
   await settle();
@@ -270,13 +270,13 @@ test('N49 re-check: leaving the game through the 15 s poll (the normal path) ann
   async () => {
     api.getLiveGame = async () => champSelect;
     R.run("lastLiveAnnouncement = ''");
-    R.run("activeAccountStatus = { signedIn: true, phase: 'ChampSelect' }");
+    R.run("signedInAccountStatus = { signedIn: true, phase: 'ChampSelect' }");
     await R.updateLivePanel();
     assert.equal(said(), 'Live game: champ select');
-    R.run("activeAccountStatus = { signedIn: true, phase: 'Lobby' }"); // dodge, seen by the 15 s poll
+    R.run("signedInAccountStatus = { signedIn: true, phase: 'Lobby' }"); // dodge, seen by the 15 s poll
     await R.updateLivePanel();
     assert.equal(said(), 'Live game ended', 'leaving is announced');
-    R.run("activeAccountStatus = { signedIn: true, phase: 'ChampSelect' }"); // re-queued
+    R.run("signedInAccountStatus = { signedIn: true, phase: 'ChampSelect' }"); // re-queued
     await R.updateLivePanel();
     assert.equal(said(), 'Live game: champ select', 'the new champ select is announced');
   });

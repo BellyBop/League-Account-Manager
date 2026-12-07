@@ -1,14 +1,14 @@
 // ---------------------------------------------------------------------------
 // Live game panel.
 // Interface: updateLivePanel(), called on every Signed-in Account poll; it reads
-// activeAccountStatus and shows, refreshes or hides the panel itself.
+// signedInAccountStatus and shows, refreshes or hides the panel itself.
 // ---------------------------------------------------------------------------
 
 import {
   el, titleCase, friendlyError, node, icon, formatClock, APEX_TIERS, queueName,
+  signedInAccountStatus,
 } from './shared.js';
 import { POSITION_NAMES } from './gameDetails.js';
-import { activeAccountStatus } from '../renderer.js';
 
 // Under the Signed-in Account widget, only for the Account signed in on this
 // PC: champ select (your team + enemy picks) or the game in progress (all
@@ -22,7 +22,7 @@ let liveRunning = false;
 let liveRerun = false;
 
 export async function updateLivePanel() {
-  const status = activeAccountStatus;
+  const status = signedInAccountStatus;
   const inLivePhase = status && status.signedIn && LIVE_PHASES.has(status.phase);
   clearTimeout(liveTimer);
   if (!inLivePhase) {

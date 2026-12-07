@@ -23,6 +23,17 @@ function graph(files) {
 
 const names = (mods) => mods.map((m) => path.basename(m.file));
 
+test('no renderer feature module imports the entry module', () => {
+  const entry = path.resolve(__dirname, '../../src/renderer.js');
+  const dir = path.resolve(__dirname, '../../src/renderer');
+  for (const file of fs.readdirSync(dir).filter((f) => f.endsWith('.js'))) {
+    const src = fs.readFileSync(path.join(dir, file), 'utf8');
+    for (const [, spec] of src.matchAll(/^(?:import|export)\b[^;]*?\bfrom\s*['"]([^'"]+)['"]/gm)) {
+      assert.notStrictEqual(path.resolve(dir, spec), entry, `${file} imports the entry module`);
+    }
+  }
+});
+
 test('modules are evaluated dependencies-first, each once, entry last', () => {
   const entry = graph({
     'entry.js': "import { a } from './mods/a.js';\nimport { b } from './mods/b.js';\nexport const e = a + b;\n",

@@ -80,7 +80,7 @@ test('signed-in status shows the matched account\'s Account Type', () => {
   const sent = [];
   const R = loadRenderer({ setTrayStatus: async (s) => { sent.push(s); return true; } });
   R.run(`accounts = [{ id: 'a', accountType: 'Main', riotId: 'A#1' }];
-    activeAccountStatus = { signedIn: true, ign: 'A#1', matchedAccountType: 'Main', matchedAccountId: 'a' }; pushTrayStatus()`);
+    signedInAccountStatus = { signedIn: true, ign: 'A#1', matchedAccountType: 'Main', matchedAccountId: 'a' }; pushTrayStatus()`);
   assert.equal(sent.pop().signedIn, 'A#1 (Main)');
 });
 

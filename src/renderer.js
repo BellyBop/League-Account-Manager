@@ -2,7 +2,8 @@
 // Renderer entry: builds the account cards and wires up the modals.
 // All privileged work (file IO, Riot API) goes through window.api (preload).
 // Loaded as <script type="module">; feature modules live in ./renderer/ and
-// shared state/helpers in ./renderer/shared.js.
+// shared state/helpers in ./renderer/shared.js. No feature module imports
+// this one: the functions they call here are handed over in entryActions.
 // ---------------------------------------------------------------------------
 
 import {
@@ -10,9 +11,11 @@ import {
   button, escapeHtml, titleCase, finiteOrNull, friendlyError, DEFAULT_ACCOUNT_TYPE,
   timeAgo, APEX_TIERS, rankLabel, lpDeltaQueueName, normalizeTagList, accountTags, tagChip, MAX_TAGS,
   champSquareUrl, skinArtUrl,
+  cardsEl, sortBy, setSortBy, signedInAccountStatus, setSignedInAccountStatus,
+  setAppVersion, championById, setChampionById, keyKnownGood, setKeyKnownGood, entryActions,
 } from './renderer/shared.js';
 import {
-  buildCard, captureNoteDrafts, restoreNoteDrafts, standingKey, sameInventory,
+  buildCard, captureNoteDrafts, restoreNoteDrafts, standingKey, sameInventory, jumpToCard,
 } from './renderer/cards.js';
 import { trayTodayText } from './renderer/today.js';
 import {
@@ -27,7 +30,6 @@ import {
 import { setGameView, closeGameModal } from './renderer/gameDetails.js';
 import { updateLivePanel } from './renderer/liveGame.js';
 
-export const cardsEl = el('cards');
 const emptyStateEl = el('emptyState');
 const noMatchesEl = el('noMatches');
 const keyWarningEl = el('keyWarning');
@@ -36,14 +38,6 @@ let editingId = null; // null => adding a new account
 let mastery = null;
 // Tags being edited in the account modal (see setupTagEditor).
 let modalTags = [];
-export let sortBy = ''; // '' = manual/drag order; see compareBySort below
-export let activeAccountStatus = null;
-export let appVersion = '';
-
-// Data Dragon champion list (numeric id -> { key, name }), for labelling an
-// account's owned-champion / owned-skin ID lists. Pictures come from Community
-// Dragon by numeric id and don't need this.
-export let championById = new Map();
 let collectionState = null; // { kind, ign, items } for the owned-collection modal
 
 const ACTIVE_ACCOUNT_POLL_MS = 15000;
@@ -65,7 +59,7 @@ async function init() {
     el('loadError').classList.remove('hidden');
   }
   mastery = await window.api.getMastery();
-  appVersion = await window.api.getAppVersion();
+  setAppVersion(await window.api.getAppVersion());
   await loadChampionCatalog();
 
   populateRegionSelect(el('fieldRegion'));
@@ -87,7 +81,7 @@ async function init() {
   if (!keyFormatInvalid()) {
     window.api.validateApiKey().then((check) => {
       if (check.ok) {
-        keyKnownGood = true;
+        setKeyKnownGood(true);
         render();
       }
     });
@@ -186,16 +180,6 @@ function populateRegionSelect(select) {
 function keyFormatInvalid() {
   return !settings.apiKeySet || !settings.apiKeyFormatOk;
 }
-
-// Set true the moment any Riot call succeeds (a per-account refresh, or the
-// validate probe after pasting a key) and false when one comes back 401/403.
-// A Riot dev-key 401/403 is always key-wide, so one success is enough to treat
-// the key as live and drop the banner, even while stale per-account "expired"
-// errors from the previous key linger (they'd otherwise keep the banner up
-// forever). It can go stale if the key expires mid-session with no refresh
-// after — same as before this flag existed; the next manual refresh corrects it.
-let keyKnownGood = false;
-export function setKeyKnownGood(value) { keyKnownGood = value; }
 
 // Broader check driving the top banner: also treats the key as invalid once
 // any account's refresh has actually hit a 401/403, since a dev key still
@@ -323,7 +307,7 @@ export async function loadChampionCatalog() {
   try {
     const cat = await window.api.getChampionCatalog();
     if (cat && Array.isArray(cat.champions) && cat.champions.length) {
-      championById = new Map(cat.champions.map((c) => [c.id, c]));
+      setChampionById(new Map(cat.champions.map((c) => [c.id, c])));
     }
   } catch (e) {
     // Offline / Data Dragon down — the modal still shows pictures (Community
@@ -459,10 +443,10 @@ export async function refreshOne(id) {
     // A success is proof the key is live — this alone drops the banner (see
     // keyLooksMissing), so stale per-account "expired" errors elsewhere no
     // longer need clearing.
-    keyKnownGood = true;
+    setKeyKnownGood(true);
   } else {
     account._error = result.error;
-    if (result.error === 'EXPIRED_KEY' || result.error === 'NO_KEY') keyKnownGood = false;
+    if (result.error === 'EXPIRED_KEY' || result.error === 'NO_KEY') setKeyKnownGood(false);
   }
   render();
 
@@ -471,7 +455,7 @@ export async function refreshOne(id) {
   // the Riot API, so the normal fetch above never touches it. Not awaited: it
   // can chain several slow LCU probes and refreshOne has nothing to do with
   // the result (the inventory-mirror in refreshActiveAccount re-renders).
-  if (activeAccountStatus && activeAccountStatus.matchedAccountId === id) {
+  if (signedInAccountStatus && signedInAccountStatus.matchedAccountId === id) {
     refreshActiveAccount(true);
   }
 }
@@ -635,11 +619,11 @@ async function refreshActiveAccount(forceInventory) {
 
 async function runActiveAccountRefresh(forceInventory) {
   try {
-    activeAccountStatus = await window.api.getActiveAccountStatus(
+    setSignedInAccountStatus(await window.api.getActiveAccountStatus(
       forceInventory ? { forceInventory: true } : undefined
-    );
+    ));
   } catch (e) {
-    activeAccountStatus = { signedIn: false };
+    setSignedInAccountStatus({ signedIn: false });
   }
   renderActiveAccount();
   updateLivePanel(); // not awaited — the poll carries on
@@ -647,10 +631,10 @@ async function runActiveAccountRefresh(forceInventory) {
   // BE / RP / champions-owned for the signed-in account — the main process has
   // already persisted this onto the matched card; mirror it onto our in-memory
   // copy so it shows right away without a full account reload.
-  if (activeAccountStatus.inventory && activeAccountStatus.matchedAccountId) {
-    const matched = accounts.find((a) => a.id === activeAccountStatus.matchedAccountId);
-    if (matched && !sameInventory(matched.inventory, activeAccountStatus.inventory)) {
-      matched.inventory = activeAccountStatus.inventory;
+  if (signedInAccountStatus.inventory && signedInAccountStatus.matchedAccountId) {
+    const matched = accounts.find((a) => a.id === signedInAccountStatus.matchedAccountId);
+    if (matched && !sameInventory(matched.inventory, signedInAccountStatus.inventory)) {
+      matched.inventory = signedInAccountStatus.inventory;
       // Skip the re-render if someone's mid-edit in a notes box (a full render
       // rebuilds every card and would drop their unsaved text) — the new
       // numbers land on the next render regardless.
@@ -659,18 +643,18 @@ async function runActiveAccountRefresh(forceInventory) {
   }
 
   // Honor + suspension / chat-restriction state — same mirroring as inventory.
-  if (activeAccountStatus.standing && activeAccountStatus.standingAccountId) {
-    const target = accounts.find((a) => a.id === activeAccountStatus.standingAccountId);
-    if (target && JSON.stringify(standingKey(target.standing)) !== JSON.stringify(standingKey(activeAccountStatus.standing))) {
-      target.standing = activeAccountStatus.standing;
+  if (signedInAccountStatus.standing && signedInAccountStatus.standingAccountId) {
+    const target = accounts.find((a) => a.id === signedInAccountStatus.standingAccountId);
+    if (target && JSON.stringify(standingKey(target.standing)) !== JSON.stringify(standingKey(signedInAccountStatus.standing))) {
+      target.standing = signedInAccountStatus.standing;
       if (!(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) render();
     }
   }
 
   // Only the account that was actually just playing — never every card, and
   // never some other tracked account that happens to share the PC.
-  if (activeAccountStatus.gameJustEnded && activeAccountStatus.matchedAccountId) {
-    schedulePostGameRefresh(activeAccountStatus.matchedAccountId);
+  if (signedInAccountStatus.gameJustEnded && signedInAccountStatus.matchedAccountId) {
+    schedulePostGameRefresh(signedInAccountStatus.matchedAccountId);
   }
 
   // Real per-game LP change for a ranked (Solo/Duo, Flex or 5s) game that just ended (see
@@ -678,9 +662,9 @@ async function runActiveAccountRefresh(forceInventory) {
   // already persisted it onto the matched account, so pull a fresh copy of
   // the accounts list to pick that up and show it on the card, in addition
   // to the transient flash below.
-  if (activeAccountStatus.lpDelta) {
-    flashActiveAccountNote(formatLpDeltaFlash(activeAccountStatus.lpDelta));
-    if (activeAccountStatus.matchedAccountId) {
+  if (signedInAccountStatus.lpDelta) {
+    flashActiveAccountNote(formatLpDeltaFlash(signedInAccountStatus.lpDelta));
+    if (signedInAccountStatus.matchedAccountId) {
       setAccounts(await window.api.getAccounts());
       render();
     }
@@ -724,7 +708,7 @@ function schedulePostGameRefresh(accountId) {
 // ranked queues together). Only sent when it actually changes.
 let lastTrayStatus = '';
 function pushTrayStatus() {
-  const status = activeAccountStatus;
+  const status = signedInAccountStatus;
   let signedIn = null;
   let today = null;
   if (status && status.signedIn) {
@@ -766,7 +750,7 @@ function renderActiveAccount() {
 
   const icon = el('activeAccountIcon');
   const nameEl = el('activeAccountName');
-  const status = activeAccountStatus;
+  const status = signedInAccountStatus;
 
   if (!status || !status.signedIn) {
     widget.classList.add('offline');
@@ -803,16 +787,6 @@ function renderActiveAccount() {
   }
 }
 
-export function jumpToCard(accountId) {
-  const card = cardsEl.querySelector(`[data-id="${CSS.escape(String(accountId))}"]`);
-  if (!card) return;
-  card.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  if (card.getAttribute('tabindex') == null) card.setAttribute('tabindex', '-1');
-  card.focus({ preventScroll: true });
-  card.classList.add('jump-highlight');
-  setTimeout(() => card.classList.remove('jump-highlight'), 1500);
-}
-
 // Ends the current sign-in session via the Riot Client's own local API (see
 // riotclient:signOut / endRiotClientSession in lib/riotClient.js) — a real
 // logout, not a process close standing in for one. Verified live: the
@@ -821,7 +795,7 @@ export function jumpToCard(accountId) {
 async function signOutActiveAccount(e) {
   e.stopPropagation(); // the widget itself is also a click target (jumps to card)
 
-  const ign = activeAccountStatus && activeAccountStatus.ign;
+  const ign = signedInAccountStatus && signedInAccountStatus.ign;
   const confirmed = confirm(
     `Sign out${ign ? ` of ${ign}` : ''}? If you're currently in champion select or a match, ` +
     'this will disconnect you and may count as leaving.'
@@ -1612,7 +1586,7 @@ function wireEvents() {
     }
   });
   el('sortBy').addEventListener('change', (e) => {
-    sortBy = e.target.value;
+    setSortBy(e.target.value);
     render();
   });
 
@@ -1710,5 +1684,22 @@ function wireEvents() {
     adjustZoom(e.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP);
   }, { passive: false });
 }
+
+// Handed to the feature modules (see entryActions in ./renderer/shared.js).
+entryActions.render = render;
+entryActions.refreshOne = refreshOne;
+entryActions.refreshAll = refreshAll;
+entryActions.signInAccount = signInAccount;
+entryActions.copyAccountPassword = copyAccountPassword;
+entryActions.deleteAccount = deleteAccount;
+entryActions.openAccountModal = openAccountModal;
+entryActions.openCollectionModal = openCollectionModal;
+entryActions.loadChampionCatalog = loadChampionCatalog;
+entryActions.championName = championName;
+entryActions.updateBackupPassphraseUI = updateBackupPassphraseUI;
+entryActions.updateBackupStatusHints = updateBackupStatusHints;
+entryActions.setBackupPassphrase = setBackupPassphrase;
+entryActions.updateCloudBackupUI = updateCloudBackupUI;
+entryActions.updateLocalFolderUI = updateLocalFolderUI;
 
 init();
