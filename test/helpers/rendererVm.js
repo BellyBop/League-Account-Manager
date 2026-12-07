@@ -29,7 +29,9 @@
 //   globals  extra or overridden vm globals (setTimeout, MutationObserver...).
 // Returns the vm context, plus:
 //   run(code)    evaluate code in the context (reads/writes let/const state)
-//   byId(id)     document.getElementById (auto-creates the element)
+//   byId(id)     document.getElementById (auto-creates the element; an id
+//                that is a <select> in index.html comes back as a select
+//                holding that markup's options, the first one selected)
 //   document, window, localStorage   the fakes the renderer sees
 //   state        { activeElement }   (document.activeElement)
 //   docListeners document-level listeners by event type
@@ -273,14 +275,36 @@ function linkModules(entry) {
   return order.map(({ file, code }) => ({ file, code }));
 }
 
+// { id: [option values] } for every <select id="..."> in index.html.
+function pageSelects() {
+  const html = fs.readFileSync(fromRoot('src/index.html'), 'utf8');
+  const selects = {};
+  for (const [, id, body] of html.matchAll(/<select\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/select>/g)) {
+    selects[id] = [...body.matchAll(/<option\b[^>]*\bvalue="([^"]*)"/g)].map((m) => m[1]);
+  }
+  return selects;
+}
+
 function loadRenderer(api = {}, globals = {}) {
   const { FakeElement, state } = makeDom();
   const byId = new Map();
+  const selects = pageSelects();
+  const makeById = (id) => {
+    const e = new FakeElement(id in selects ? 'select' : 'div');
+    e.id = id;
+    for (const value of selects[id] || []) {
+      const opt = new FakeElement('option');
+      opt.value = value;
+      e.appendChild(opt);
+    }
+    if (selects[id] && selects[id].length) e.value = selects[id][0];
+    return e;
+  };
   const docListeners = {};
   const alerts = [];
   const storage = new Map();
   const document = {
-    getElementById: (id) => { if (!byId.has(id)) { const e = new FakeElement(); e.id = id; byId.set(id, e); } return byId.get(id); },
+    getElementById: (id) => { if (!byId.has(id)) byId.set(id, makeById(id)); return byId.get(id); },
     createElement: (tag) => new FakeElement(tag),
     // No SVG namespace or real text nodes: both come back as plain elements.
     createElementNS: (_ns, tag) => new FakeElement(tag),
@@ -305,7 +329,14 @@ function loadRenderer(api = {}, globals = {}) {
     console,
     CSS: { escape: (s) => String(s).replace(/["\\]/g, '\\$&') },
     MutationObserver: class { observe() {} },
-    Option: class { constructor(text, value) { this.text = text; this.value = value === undefined ? text : value; } },
+    // new Option(text, value): an <option> element, as in a browser.
+    Option: function Option(text, value) {
+      const opt = new FakeElement('option');
+      opt.text = text;
+      opt.textContent = text;
+      opt.value = value === undefined ? text : value;
+      return opt;
+    },
   };
   Object.assign(ctx, globals);
   vm.createContext(ctx);

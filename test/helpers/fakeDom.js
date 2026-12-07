@@ -4,6 +4,11 @@
 // QA passes used to carry, so every renderer test runs against the same
 // behaviour. makeDom() returns a fresh FakeElement class plus the shared
 // `state` (state.activeElement is what document.activeElement reports).
+//
+// A <select>'s value is the value of its selected <option> (one anywhere
+// inside it, optgroups included). Setting a value no option has leaves it
+// empty, and so does removing the selected option. (A browser would then fall
+// back to the first option; staying empty lets a test see the value is gone.)
 
 class FakeClassList {
   constructor() { this.set = new Set(); }
@@ -36,6 +41,15 @@ function makeDom() {
     }
     // Assigning '' clears children (renderFindResults empties its box that
     // way). Other markup is stored but not parsed.
+    get value() {
+      if (this.tagName !== 'SELECT') return this._value;
+      const opt = this._selectedOption;
+      return opt && opt !== this && this.contains(opt) ? opt.value : '';
+    }
+    set value(v) {
+      if (this.tagName !== 'SELECT') { this._value = v; return; }
+      this._selectedOption = this.descendants().find((o) => o.tagName === 'OPTION' && o.value === String(v)) || null;
+    }
     get innerHTML() { return this._html || ''; }
     set innerHTML(v) {
       this._html = String(v);

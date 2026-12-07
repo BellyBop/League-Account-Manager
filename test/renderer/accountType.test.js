@@ -84,23 +84,6 @@ test('signed-in status shows the matched account\'s Account Type', () => {
   assert.equal(sent.pop().signedIn, 'A#1 (Main)');
 });
 
-// The Type field as a browser has it: a <select> holding Smurf and Main.
-// Like a real select, setting a value no option has leaves it empty.
-function asTypeSelect(R) {
-  const select = R.byId('fieldAccountType');
-  for (const v of ['Smurf', 'Main']) {
-    const opt = R.document.createElement('option');
-    opt.value = v;
-    opt.textContent = v;
-    select.appendChild(opt);
-  }
-  let selected = null;
-  Object.defineProperty(select, 'value', {
-    get: () => (selected && selected.parent === select ? selected.value : ''),
-    set: (v) => { selected = select.children.find((o) => o.tagName === 'OPTION' && o.value === v) || null; },
-  });
-  return select;
-}
 const optionValues = (select) => select.children.filter((o) => o.tagName === 'OPTION').map((o) => o.value);
 
 function editUnlistedType() {
@@ -115,7 +98,7 @@ function editUnlistedType() {
     { id: 'a', accountType: 'Duo & Flex', riotId: 'A#1', region: 'oce', tags: [] },
     { id: 'b', accountType: 'Main', riotId: 'B#1', region: 'oce', tags: [] },
   ]`);
-  const select = asTypeSelect(R);
+  const select = R.byId('fieldAccountType');
   const save = async () => { R.saveAccountModal(); await new Promise((r) => setImmediate(r)); };
   return { R, select, updates, added, save };
 }

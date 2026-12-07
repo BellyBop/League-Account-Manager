@@ -137,6 +137,8 @@ test('Settings Save carries closeToTray (and nothing appearance-related)', async
   const saves = [];
   const R = loadRenderer({ saveSettings: async (c) => { saves.push(c); return { ...c }; }, validateApiKey: async () => ({ ok: true }) });
   R.run('settings = { apiKeySet: true, apiKeyFormatOk: true, accentColor: "pink" }');
+  R.run("regions = { oce: { label: 'OCE' }, euw: { label: 'EUW' } }");
+  R.populateRegionSelect(R.byId('fieldDefaultRegion'));
   R.byId('fieldDefaultRegion').value = 'euw';
   R.byId('fieldCloseToTray').checked = true;
   R.byId('fieldLaunchOnStartup').checked = false;

@@ -13,6 +13,8 @@ function addRefused(error) {
     addAccount: async () => ({ ok: false, error }),
   }, { confirm: (msg) => { confirms.push(msg); return true; } });
   R.run("settings = { defaultRegion: 'kr' }; accounts = [{ id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr', tags: [] }]");
+  R.run("regions = { kr: { label: 'KR' } }");
+  R.populateRegionSelect(R.byId('fieldRegion'));
   R.openAccountModal();
   R.byId('fieldRiotId').value = 'Faker#KR1';
   R.byId('fieldRegion').value = 'kr';
