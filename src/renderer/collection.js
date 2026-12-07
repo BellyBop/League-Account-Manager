@@ -3,7 +3,8 @@
 // champions or skins, with a search box), opened from a card's inventory.
 //
 // Interface: loadChampionCatalog(), championName(id), championById (the
-// catalog map), openCollectionModal(account, kind), closeCollectionModal().
+// catalog map), openCollectionModal(account, kind), renderCollectionGrid(query)
+// for its search box, closeCollectionModal().
 // ---------------------------------------------------------------------------
 
 import { el, champSquareUrl, skinArtUrl } from './shared.js';

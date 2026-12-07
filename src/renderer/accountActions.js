@@ -52,9 +52,9 @@ export async function refreshOne(id) {
   // the one signed in on this PC — that data comes from the League Client, not
   // the Riot API, so the normal fetch above never touches it. Not awaited: it
   // can chain several slow LCU probes and refreshOne has nothing to do with
-  // the result (the inventory-mirror in refreshActiveAccount re-renders).
+  // the result (the inventory-mirror in refreshSignedInAccount re-renders).
   if (signedInAccountStatus && signedInAccountStatus.matchedAccountId === id) {
-    entryActions.refreshActiveAccount(true);
+    entryActions.refreshSignedInAccount(true);
   }
 }
 

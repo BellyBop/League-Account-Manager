@@ -39,7 +39,7 @@ let editingId = null; // null => adding a new account
 // Tags being edited in the account modal (see setupTagEditor).
 let modalTags = [];
 
-const ACTIVE_ACCOUNT_POLL_MS = 15000;
+const SIGNED_IN_ACCOUNT_POLL_MS = 15000;
 
 // ---------------------------------------------------------------------------
 // Init
@@ -91,8 +91,8 @@ async function init() {
   // Local-only and cheap (no Riot API involved), so this can poll far more
   // often than the account cards do — it's just asking the League Client
   // running on this PC who's currently signed in.
-  refreshActiveAccount();
-  setInterval(() => refreshActiveAccount(), ACTIVE_ACCOUNT_POLL_MS);
+  refreshSignedInAccount();
+  setInterval(() => refreshSignedInAccount(), SIGNED_IN_ACCOUNT_POLL_MS);
   scheduleMidnightRefresh();
 
   // Auto-update: the main process pushes status as it checks / downloads a new
@@ -138,32 +138,32 @@ function populateRegionSelect(select) {
 // Who's currently signed in to the Riot/League Client on this PC — local
 // machine state Riot's web API can't see, so this only works while that
 // client is actually running here (see lib/leagueClientApi.js).
-let activeRefreshRunning = false;
-let activeRefreshForcePending = false;
+let signedInRefreshRunning = false;
+let signedInRefreshForcePending = false;
 
-async function refreshActiveAccount(forceInventory) {
+async function refreshSignedInAccount(forceInventory) {
   // The 15s interval, the post-game scheduler, and the ↻ button can all call
   // this at once; a forced call can chain ~7 LCU probes (3s timeout each) on a
   // client that never exposes inventory, so overlapping runs would pile up and
   // race each other's gameflow-phase read. One at a time; a force that arrives
   // mid-run is re-run once the current one finishes.
-  if (activeRefreshRunning) {
-    if (forceInventory) activeRefreshForcePending = true;
+  if (signedInRefreshRunning) {
+    if (forceInventory) signedInRefreshForcePending = true;
     return;
   }
-  activeRefreshRunning = true;
+  signedInRefreshRunning = true;
   try {
-    await runActiveAccountRefresh(forceInventory);
+    await runSignedInAccountRefresh(forceInventory);
   } finally {
-    activeRefreshRunning = false;
+    signedInRefreshRunning = false;
   }
-  if (activeRefreshForcePending) {
-    activeRefreshForcePending = false;
-    refreshActiveAccount(true);
+  if (signedInRefreshForcePending) {
+    signedInRefreshForcePending = false;
+    refreshSignedInAccount(true);
   }
 }
 
-async function runActiveAccountRefresh(forceInventory) {
+async function runSignedInAccountRefresh(forceInventory) {
   try {
     setSignedInAccountStatus(await window.api.getActiveAccountStatus(
       forceInventory ? { forceInventory: true } : undefined
@@ -171,7 +171,7 @@ async function runActiveAccountRefresh(forceInventory) {
   } catch (e) {
     setSignedInAccountStatus({ signedIn: false });
   }
-  renderActiveAccount();
+  renderSignedInAccount();
   updateLivePanel(); // not awaited — the poll carries on
 
   // BE / RP / champions-owned for the signed-in account — the main process has
@@ -209,7 +209,7 @@ async function runActiveAccountRefresh(forceInventory) {
   // the accounts list to pick that up and show it on the card, in addition
   // to the transient flash below.
   if (signedInAccountStatus.lpDelta) {
-    flashActiveAccountNote(formatLpDeltaFlash(signedInAccountStatus.lpDelta));
+    flashSignedInAccountNote(formatLpDeltaFlash(signedInAccountStatus.lpDelta));
     if (signedInAccountStatus.matchedAccountId) {
       setAccounts(await window.api.getAccounts());
       render();
@@ -228,7 +228,7 @@ function formatLpDeltaFlash(delta) {
   return `${queue}${sign}${lpChange} LP`;
 }
 
-function flashActiveAccountNote(text) {
+function flashSignedInAccountNote(text) {
   const nameEl = el('activeAccountName');
   const original = nameEl.textContent;
   nameEl.textContent = `${text}`;
@@ -285,7 +285,7 @@ function scheduleMidnightRefresh() {
   }, next - now);
 }
 
-function renderActiveAccount() {
+function renderSignedInAccount() {
   pushTrayStatus();
   const widget = el('activeAccountWidget');
   if (accounts.length === 0) {
@@ -338,7 +338,7 @@ function renderActiveAccount() {
 // logout, not a process close standing in for one. Verified live: the
 // running client reacts on its own and drops straight to its login screen,
 // no relaunch needed.
-async function signOutActiveAccount(e) {
+async function signOutSignedInAccount(e) {
   e.stopPropagation(); // the widget itself is also a click target (jumps to card)
 
   const ign = signedInAccountStatus && signedInAccountStatus.ign;
@@ -364,7 +364,7 @@ async function signOutActiveAccount(e) {
   // it too, but this feels instant instead of leaving a stale "signed in"
   // state up for a while.
   setTimeout(async () => {
-    await refreshActiveAccount();
+    await refreshSignedInAccount();
     btn.disabled = false;
     btn.textContent = original;
   }, 2000);
@@ -660,7 +660,7 @@ function wireEvents() {
   el('addFirstBtn').addEventListener('click', () => openAccountModal(null));
   el('refreshAllBtn').addEventListener('click', refreshAll);
   el('settingsBtn').addEventListener('click', openSettings);
-  el('activeAccountSignOutBtn').addEventListener('click', signOutActiveAccount);
+  el('activeAccountSignOutBtn').addEventListener('click', signOutSignedInAccount);
   el('densityToggleBtn').addEventListener('click', toggleDensity);
 
   el('accountCancelBtn').addEventListener('click', closeAccountModal);
@@ -830,7 +830,7 @@ function wireEvents() {
 
 // Handed to the feature modules (see entryActions in ./renderer/shared.js).
 entryActions.openAccountModal = openAccountModal;
-entryActions.renderActiveAccount = renderActiveAccount;
-entryActions.refreshActiveAccount = refreshActiveAccount;
+entryActions.renderSignedInAccount = renderSignedInAccount;
+entryActions.refreshSignedInAccount = refreshSignedInAccount;
 
 init();

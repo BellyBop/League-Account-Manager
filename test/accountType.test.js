@@ -119,6 +119,19 @@ describe('Account Type (main process)', () => {
       assert.equal(fs.readFileSync(store.accountsPath(), 'utf8'), before);
     });
 
+    if (name === 'cloud') {
+      test('cloud restore refuses a file that is not a cloud backup, and changes nothing', async () => {
+        store.saveAccounts([{ id: 'keep', accountType: 'Main', riotId: 'Keep#1', region: 'oce' }]);
+        const before = fs.readFileSync(store.accountsPath(), 'utf8');
+        const file = path.join(userDataDir, 'cloud-wrong-kind.json');
+        fs.writeFileSync(file, JSON.stringify({ version: 2, accounts: backupAccounts }));
+        dialogQueue.open.push({ canceled: false, filePaths: [file] });
+
+        assert.deepEqual(await invoke(channel, {}), { ok: false, error: 'BAD_FILE' });
+        assert.equal(fs.readFileSync(store.accountsPath(), 'utf8'), before);
+      });
+    }
+
     test(`${name} restore reads a version 2 backup`, async () => {
       const file = path.join(userDataDir, `${name}-v2.json`);
       fs.writeFileSync(file, JSON.stringify({ ...envelope, version: 2, accounts: [{ id: 'v2', accountType: 'Main', label: 'Main', riotId: 'V#2', region: 'oce' }] }));

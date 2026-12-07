@@ -206,7 +206,8 @@ data automatically; use **↻** to refresh.
   - `test/renderer/` — UI tests, which load the renderer modules into a `vm` with a fake
     DOM: a `<module>.test.js` for most renderer modules, `misc.test.js` for the entry and the
     shared helpers, `accountIdentity` and `accountType` for those rules across modules,
-    and `fakeDom` and `moduleGraph` for the test helpers themselves
+    `fakeDom` and `moduleGraph` for the test helpers themselves (`moduleGraph` also
+    checks that no feature module imports the entry)
   - `test/helpers/` — shared test helpers: the Electron stub, the fake DOM and the
     renderer loader
 

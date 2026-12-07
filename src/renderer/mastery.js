@@ -2,7 +2,8 @@
 // The mastery widget: top champion mastery across every Account, refreshed
 // on demand (the main process computes and stores it).
 //
-// Interface: loadMastery() at start-up, renderMastery(), refreshMastery().
+// Interface: loadMastery() at start-up, renderMastery(), refreshMastery(),
+// syncMastery() after refreshing every Account.
 // ---------------------------------------------------------------------------
 
 import { el, accounts, timeAgo } from './shared.js';

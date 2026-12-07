@@ -64,7 +64,7 @@ export function setSignedInAccountStatus(value) { signedInAccountStatus = value;
 export function setAppVersion(value) { appVersion = value; }
 
 // Functions the entry module owns that feature modules call: openAccountModal
-// (a card's Edit button), and renderActiveAccount / refreshActiveAccount (the
+// (a card's Edit button), and renderSignedInAccount / refreshSignedInAccount (the
 // Signed-in Account widget, redrawn with the list and after a refresh). The
 // entry fills this in when it loads, so no feature module imports the entry.
 export const entryActions = {};

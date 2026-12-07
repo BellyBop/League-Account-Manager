@@ -1,6 +1,10 @@
 // Settings modal (API key, region, startup/tray/update toggles, the
 // immediate-persist backup toggles), the live Appearance pickers, and the
 // view preferences: compact density and zoom.
+//
+// Interface: openSettings() / closeSettings() / saveSettings(), the backup
+// toggles, applyAppearance() / setupAppearance(), applyDensity() /
+// toggleDensity(), applyZoomLevel(level) / adjustZoom(delta) and ZOOM_STEP.
 
 import { el, accounts, settings, setSettings, appVersion, setKeyKnownGood } from './shared.js';
 import { refreshAll } from './accountActions.js';
@@ -194,7 +198,9 @@ export async function saveSettings() {
   refreshAll();
 }
 
-// --- Density and zoom ---------------------------------------------------------
+// ---------------------------------------------------------------------------
+// Compact density
+// ---------------------------------------------------------------------------
 export function applyDensity() {
   document.body.classList.toggle('compact', !!settings.compactView);
   const btn = el('densityToggleBtn');

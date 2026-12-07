@@ -345,7 +345,7 @@ test('N42 re-check: the midnight net-LP reset', async (t) => {
     { todo: 'BUG (Low, N47): scheduleMidnightRefresh (src/renderer.js) nulls netLpToday unconditionally instead of reloading it. A capture between 00:00:00 and the timer (5 s normally; longer if the timer fires late after sleep/hibernate, unverified on Windows) has already reloaded accounts with today\'s LP, and the reset wipes it; with an expired key nothing restores it until the next capture. Reload via window.api.getAccounts() instead of nulling' },
     () => {
       R.run(`settings = { apiKeySet: false, apiKeyFormatOk: false };
-        // as left by refreshActiveAccount's getAccounts() after a capture at 00:00:03
+        // as left by refreshSignedInAccount's getAccounts() after a capture at 00:00:03
         accounts = [{ id: 'a', accountType: 'A', riotId: 'A#1', netLpToday: { solo: { total: 21, gamesCounted: 1 } } }]`);
       R.scheduleMidnightRefresh();
       timers[timers.length - 1].fn();

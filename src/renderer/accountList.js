@@ -3,7 +3,7 @@
 // then the toolbar sort), with the empty / no-match states and the API key
 // banner, and keeps the roster distribution widget in step.
 //
-// Interface: render(); compareBySort(a, b) for the toolbar sort.
+// Interface: render(). The sort itself (compareBySort) stays inside.
 // ---------------------------------------------------------------------------
 
 import {
@@ -85,7 +85,7 @@ export function render() {
   buildFilterTagRow();
 
   renderRosterDistribution();
-  entryActions.renderActiveAccount();
+  entryActions.renderSignedInAccount();
 }
 
 // Highest tier first, Unranked last — always reflects every tracked account,
