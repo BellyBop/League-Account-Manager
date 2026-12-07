@@ -1228,7 +1228,14 @@ async function undoDelete() {
   pendingUndo = null;
   el('undoToast').classList.add('hidden');
 
-  setAccounts(await window.api.restoreAccount(account, index));
+  // The main process refuses an Undo that would duplicate an Account added
+  // since the delete; the deleted Account then stays deleted.
+  const result = await window.api.restoreAccount(account, index);
+  if (!result || !result.ok) {
+    alert(`Couldn't undo: ${friendlyError(result && result.error)}`);
+    return;
+  }
+  setAccounts(result.accounts);
   render();
 }
 

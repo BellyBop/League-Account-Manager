@@ -156,10 +156,10 @@ describe('accounts IPC', () => {
       const list = addAccount({ riotId: 'B#2' });
       const victim = list[0];
       invoke(ch.ACCOUNTS_DELETE, victim.id);
-      const restored = invoke(ch.ACCOUNTS_RESTORE, { account: victim, index: 0 });
+      const restored = invoke(ch.ACCOUNTS_RESTORE, { account: victim, index: 0 }).accounts;
       assert.equal(restored[0].id, victim.id);
       // Restoring twice is a no-op.
-      assert.equal(invoke(ch.ACCOUNTS_RESTORE, { account: victim, index: 0 }).length, 2);
+      assert.equal(invoke(ch.ACCOUNTS_RESTORE, { account: victim, index: 0 }).accounts.length, 2);
     });
 
     await t.test(
@@ -342,7 +342,7 @@ describe('accounts IPC: undo-delete, allow-lists, settings and backup import', (
       invoke(ch.ACCOUNTS_SET_PASSWORD, { id: a.id, password: 'pw' });
       invoke(ch.ACCOUNTS_DELETE, a.id);
       const forged = { id: a.id, notes: 'forged', encryptedPassword: 'attacker', cache: { evil: true }, hasPassword: true, _loading: true };
-      const list = invoke(ch.ACCOUNTS_RESTORE, { account: forged, index: 0 });
+      const list = invoke(ch.ACCOUNTS_RESTORE, { account: forged, index: 0 }).accounts;
       const saved = store.getAccounts()[0];
       assert.equal(saved.notes, 'real notes');
       assert.equal(decryptPassword(saved.encryptedPassword), 'pw');
@@ -354,9 +354,9 @@ describe('accounts IPC: undo-delete, allow-lists, settings and backup import', (
 
     await t.test('restore with an id that was never deleted inserts nothing', () => {
       addAccount();
-      const list = invoke(ch.ACCOUNTS_RESTORE, { account: { id: 'made-up', accountType: 'x' }, index: 0 });
+      const list = invoke(ch.ACCOUNTS_RESTORE, { account: { id: 'made-up', accountType: 'x' }, index: 0 }).accounts;
       assert.equal(list.length, 1);
-      assert.equal(invoke(ch.ACCOUNTS_RESTORE, {}).length, 1, 'no payload is harmless');
+      assert.equal(invoke(ch.ACCOUNTS_RESTORE, {}).accounts.length, 1, 'no payload is harmless');
     });
 
     await t.test('the stash expires after 60 s', (t) => {
@@ -364,7 +364,7 @@ describe('accounts IPC: undo-delete, allow-lists, settings and backup import', (
       const [a] = addAccount();
       invoke(ch.ACCOUNTS_DELETE, a.id);
       t.mock.timers.tick(60 * 1000 + 1);
-      assert.equal(invoke(ch.ACCOUNTS_RESTORE, { account: { id: a.id }, index: 0 }).length, 0);
+      assert.equal(invoke(ch.ACCOUNTS_RESTORE, { account: { id: a.id }, index: 0 }).accounts.length, 0);
     });
 
     await t.test('deleting an already-deleted id keeps the original stash', () => {
@@ -394,7 +394,7 @@ describe('accounts IPC: undo-delete, allow-lists, settings and backup import', (
       const stored = store.getAccounts()[0];
       invoke(ch.ACCOUNTS_DELETE, a.id);
       store.saveAccounts([stored]);
-      assert.equal(invoke(ch.ACCOUNTS_RESTORE, { account: { id: a.id }, index: 0 }).length, 1);
+      assert.equal(invoke(ch.ACCOUNTS_RESTORE, { account: { id: a.id }, index: 0 }).accounts.length, 1);
     });
   });
 

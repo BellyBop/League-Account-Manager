@@ -53,3 +53,32 @@ test('an edit refused by the main process shows the reason and keeps the modal o
   assert.equal(R.byId('accountModal').classList.contains('hidden'), false);
   assert.equal(R.run("accounts.find((a) => a.id === 'b').riotId"), 'Other#KR1');
 });
+
+function deleteThenUndo(restoreResult) {
+  const R = loadRenderer({
+    deleteAccount: async () => [],
+    restoreAccount: async () => restoreResult,
+  });
+  R.run("settings = { defaultRegion: 'kr' }; accounts = [{ id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr', tags: [] }]");
+  return R;
+}
+
+test('an Undo refused by the main process shows the reason and keeps the Account deleted', async () => {
+  const R = deleteThenUndo({ ok: false, error: 'DUPLICATE_ACCOUNT' });
+  await R.deleteAccount('a');
+  await R.undoDelete();
+
+  assert.equal(R.alerts.length, 1);
+  assert.match(R.alerts[0], /already tracked/i);
+  assert.equal(R.run('accounts.length'), 0);
+  assert.equal(R.byId('undoToast').classList.contains('hidden'), true);
+});
+
+test('an accepted Undo puts the restored Accounts on screen', async () => {
+  const R = deleteThenUndo({ ok: true, accounts: [{ id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr', tags: [] }] });
+  await R.deleteAccount('a');
+  await R.undoDelete();
+
+  assert.deepEqual(R.alerts, []);
+  assert.equal(R.run("accounts.map((a) => a.id).join()"), 'a');
+});

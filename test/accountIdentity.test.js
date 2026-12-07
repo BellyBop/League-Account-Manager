@@ -166,16 +166,46 @@ describe('Account Identity (main process)', () => {
     assert.equal(fs.readFileSync(store.accountsPath(), 'utf8'), before);
   });
 
-  test('undoing a delete restores the Account even when it duplicates another', () => {
+  test('undoing a delete is refused when the same Riot ID and Region was added meanwhile', () => {
     seed([
       { id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr' },
-      { id: 'b', accountType: 'Smurf', riotId: 'faker#kr1', region: 'kr' },
+      { id: 'b', accountType: 'Smurf', riotId: 'Other#KR1', region: 'kr' },
     ]);
-    invoke(ch.ACCOUNTS_DELETE, 'b');
+    invoke(ch.ACCOUNTS_DELETE, 'a');
+    invoke(ch.ACCOUNTS_ADD, { riotId: 'faker #kr1', region: 'kr' });
 
-    const result = invoke(ch.ACCOUNTS_RESTORE, { account: { id: 'b' } });
+    const result = invoke(ch.ACCOUNTS_RESTORE, { account: { id: 'a' } });
 
-    assert.ok(Array.isArray(result));
-    assert.deepEqual(readStored().map((a) => a.id), ['a', 'b']);
+    assert.deepEqual(result, { ok: false, error: 'DUPLICATE_ACCOUNT' });
+    assert.deepEqual(readStored().map((a) => a.riotId), ['Other#KR1', 'faker #kr1']);
+  });
+
+  test('a refused undo forgets the deleted Account, so a later undo cannot bring it back', () => {
+    seed([{ id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr' }]);
+    invoke(ch.ACCOUNTS_DELETE, 'a');
+    const readded = invoke(ch.ACCOUNTS_ADD, { riotId: 'Faker#KR1', region: 'kr' }).accounts[0];
+    invoke(ch.ACCOUNTS_RESTORE, { account: { id: 'a' } });
+    invoke(ch.ACCOUNTS_DELETE, readded.id);
+
+    const result = invoke(ch.ACCOUNTS_RESTORE, { account: { id: 'a' } });
+
+    assert.deepEqual(result, { ok: true, accounts: [] });
+    assert.deepEqual(readStored(), []);
+  });
+
+  test('undoing a delete with no clash puts back the same Account at its old position', () => {
+    const lpLog = [{ date: '2026-12-01', queue: 'solo', delta: 18 }];
+    seed([
+      { id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr', lpLog, cache: { rank: 'GOLD' } },
+      { id: 'b', accountType: 'Smurf', riotId: 'Other#KR1', region: 'kr' },
+    ]);
+    invoke(ch.ACCOUNTS_DELETE, 'a');
+    invoke(ch.ACCOUNTS_ADD, { riotId: 'Faker#KR1', region: 'na' });
+
+    const result = invoke(ch.ACCOUNTS_RESTORE, { account: { id: 'a' } });
+
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.accounts.map((a) => a.id).slice(0, 2), ['a', 'b']);
+    assert.deepEqual(readStored()[0], { id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr', lpLog, cache: { rank: 'GOLD' } });
   });
 });

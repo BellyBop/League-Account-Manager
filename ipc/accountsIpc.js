@@ -131,19 +131,26 @@ function registerAccountsIpc() {
   // rather than going through accounts:add, which would generate a new id and
   // lose all of that. Only the id is taken from the renderer; the account
   // itself comes from what accounts:delete set aside.
+  //
+  // Undo is refused (DUPLICATE_ACCOUNT) when an Account with the same
+  // Identity Key was added in the meantime, so one Riot account never ends up
+  // as two cards. Either way the stash is spent: a refused Undo can't be
+  // retried later. Answers { ok: true, accounts } or { ok: false, error }.
   ipcMain.handle(channels.ACCOUNTS_RESTORE, (_e, { account } = {}) => {
     const accounts = getAccounts();
     const id = account && account.id;
     const stash = recentlyDeleted.get(id);
-    if (stash && !accounts.find((a) => a.id === id)) {
+    if (!stash) return { ok: true, accounts: accounts.map(sanitizeAccount) };
+
+    clearTimeout(stash.timer);
+    recentlyDeleted.delete(id);
+    if (!accounts.find((a) => a.id === id)) {
+      const refusal = duplicateRefusal(accounts, stash.account);
+      if (refusal) return { ok: false, error: refusal };
       accounts.splice(Math.min(stash.index, accounts.length), 0, stash.account);
       saveAccounts(accounts);
     }
-    if (stash) {
-      clearTimeout(stash.timer);
-      recentlyDeleted.delete(id);
-    }
-    return accounts.map(sanitizeAccount);
+    return { ok: true, accounts: accounts.map(sanitizeAccount) };
   });
 
   // Persists a manual drag-to-reorder — orderedIds is every account id in its
