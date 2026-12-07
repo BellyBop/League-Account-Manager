@@ -220,6 +220,17 @@ describe('backup: local and cloud backup / restore', () => {
       assert.equal(a.encryptedPassword, 'local:blob');
     });
 
+    await t.test('any field the base has empty is filled from another copy, not only a listed few', () => {
+      const [a] = backup.mergeDuplicateAccounts([
+        { id: 'base', accountType: 'Smurf', riotId: 'Faker#KR1', region: 'kr', tags: [], lpLog: [lp(1, 10, 100)], mainRole: '', pinnedNote: null },
+        { id: 'donor', accountType: 'Smurf', riotId: 'faker # kr1', region: 'kr', tags: [], lpLog: [], mainRole: 'mid', pinnedNote: 'x', newField: { a: 1 } },
+      ]);
+      assert.equal(a.mainRole, 'mid');
+      assert.equal(a.pinnedNote, 'x');
+      assert.deepEqual(a.newField, { a: 1 });
+      assert.deepEqual([a.id, a.riotId, a.region], ['base', 'Faker#KR1', 'kr'], 'identity always comes from the base');
+    });
+
     await t.test('merged LP history has no duplicated entries and stays in capture order', () => {
       const [a] = backup.normalizeRestoredAccounts([
         { id: 'base', riotId: 'Faker#KR1', region: 'kr', lpLog: [lp(1, 10, 100), lp(3, -12, 300), lp(3, -12, 300)] },
