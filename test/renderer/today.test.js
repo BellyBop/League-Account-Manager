@@ -302,7 +302,7 @@ test('N42 re-check: net LP shown independently of the W/L date', async (t) => {
 
   await t.test(
     'Today strip: with stale W/L but captured LP it does not claim "No games today"',
-    { todo: 'BUG (Low, N46): todayBadge substitutes { wins: 0, losses: 0 } for a stale W/L (renderer.js:919), so an expired-key user who just captured +21 LP sees "No games today" next to "+21 LP". Pass null (formatWinLossToday renders a blank) when the W/L is stale' },
+    { todo: 'BUG (Low, N46): todayBadge substitutes { wins: 0, losses: 0 } for a stale W/L (todayBadge in src/renderer/today.js), so an expired-key user who just captured +21 LP sees "No games today" next to "+21 LP". Pass null (formatWinLossToday renders a blank) when the W/L is stale' },
     () => {
       const body = R.todayBadge({ id: 's2', sessionLP: { date: yesterdayKey(), solo: { wins: 5, losses: 3 } }, netLpToday: lp(21) }).children[1];
       assert.match(body.innerHTML, /\+21 LP/);
@@ -342,7 +342,7 @@ test('N42 re-check: the midnight net-LP reset', async (t) => {
 
   await t.test(
     'a game captured shortly before a late-firing midnight timer keeps its LP on screen (no key)',
-    { todo: 'BUG (Low, N47): scheduleMidnightRefresh (renderer.js:1765) nulls netLpToday unconditionally instead of reloading it. A capture between 00:00:00 and the timer (5 s normally; longer if the timer fires late after sleep/hibernate, unverified on Windows) has already reloaded accounts with today\'s LP, and the reset wipes it; with an expired key nothing restores it until the next capture. Reload via window.api.getAccounts() instead of nulling' },
+    { todo: 'BUG (Low, N47): scheduleMidnightRefresh (src/renderer.js) nulls netLpToday unconditionally instead of reloading it. A capture between 00:00:00 and the timer (5 s normally; longer if the timer fires late after sleep/hibernate, unverified on Windows) has already reloaded accounts with today\'s LP, and the reset wipes it; with an expired key nothing restores it until the next capture. Reload via window.api.getAccounts() instead of nulling' },
     () => {
       R.run(`settings = { apiKeySet: false, apiKeyFormatOk: false };
         // as left by refreshActiveAccount's getAccounts() after a capture at 00:00:03

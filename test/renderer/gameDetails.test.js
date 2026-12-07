@@ -289,7 +289,7 @@ test('chart: NaN / null / string values never produce NaN coordinates', () => {
 });
 
 test('chart: an Infinity value (cannot come from main, which sanitizes) still yields a drawable chart',
-  { todo: 'BUG (Info): renderLeadChart guards with `Number(v) || 0`, which lets ±Infinity through and yields NaN paths; main\'s num() makes it unreachable today, src/renderer.js:3087-3088' },
+  { todo: 'BUG (Info): renderLeadChart guards with `Number(v) || 0`, which lets ±Infinity through and yields NaN paths; main\'s num() makes it unreachable today (renderLeadChart in src/renderer/gameDetails.js)' },
   () => {
     const chart = R.renderLeadChart({ points: [{ minute: 0, gold: 0 }, { minute: 1, gold: Infinity }] }, 'gold');
     assert.ok(!attrsOf(chart).some((v) => /NaN/.test(v)));
@@ -340,7 +340,7 @@ test('chart: tooltip position is in % of the viewBox, and the pointer snaps to t
 });
 
 test('chart: objectives are available without a pointer (keyboard / screen reader / table)',
-  { todo: 'BUG (Low): objective markers only show their kind on pointerenter; the table and summary omit them, so keyboard and screen-reader users never get them (WCAG 2.1.1/1.3.1), src/renderer.js:3161-3167' },
+  { todo: 'BUG (Low): objective markers only show their kind on pointerenter; the table and summary omit them, so keyboard and screen-reader users never get them (WCAG 2.1.1/1.3.1) (renderLeadChart in src/renderer/gameDetails.js, the objective markers\' pointerenter handler)' },
   () => {
     const chart = R.renderLeadChart(timeline, 'gold');
     const table = all(chart).find((n) => n.tagName === 'DETAILS');
@@ -350,7 +350,7 @@ test('chart: objectives are available without a pointer (keyboard / screen reade
 // --- Arena ------------------------------------------------------------------------
 
 test('arena: every player of a 16-player Arena game appears on the scoreboard',
-  { todo: 'BUG (Low): the scoreboard groups players by info.teams; playerSubteamId/placement are ignored, so Arena players whose teamId has no info.teams entry are dropped (and the rest are labelled Blue/Red side), src/renderer.js:3276 + lib/riotApi.js:355' },
+  { todo: 'BUG (Low): the scoreboard groups players by info.teams; playerSubteamId/placement are ignored, so Arena players whose teamId has no info.teams entry are dropped (and the rest are labelled Blue/Red side) (renderGameDetails in src/renderer/gameDetails.js, and summarizeMatch in lib/riotApi.js, which builds the teams)' },
   () => {
     const arena = {
       metadata: { matchId: 'OC1_1' },
@@ -451,7 +451,7 @@ test('N51 re-check: a shared timeline promise resolving after the popup switched
 });
 
 test('N51 re-check: a rejected timeline call does not leave the graph tabs stuck',
-  { todo: 'BUG (Info): if riot:matchTimeline ever rejects (it normally resolves {ok:false}), setGameView throws (unhandled in the click handler) and keeps the rejected timelinePromise, so every later tab click re-throws and the body stays "Loading the timeline…", src/renderer.js:3092-3097 (await at :3095)' },
+  { todo: 'BUG (Info): if riot:matchTimeline ever rejects (it normally resolves {ok:false}), setGameView throws (unhandled in the click handler) and keeps the rejected timelinePromise, so every later tab click re-throws and the body stays "Loading the timeline…" (setGameView in src/renderer/gameDetails.js, at its await of timelinePromise)' },
   async () => {
     api.getMatchDetails = async () => ({ ok: true, match });
     api.getMatchTimeline = () => Promise.reject(new Error('ipc gone'));

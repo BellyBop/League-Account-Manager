@@ -115,7 +115,7 @@ test('appearance pickers', async (t) => {
 
   await t.test(
     'an unknown saved accent (older/newer settings.json) still leaves the radiogroup reachable by keyboard',
-    { todo: "BUG (Low): syncAppearancePickers (renderer.js:2473) uses settings.accentColor || 'gold' without the ACCENTS check applyAppearance does, so with an unknown value (e.g. 'teal' from a hand edit or a newer version) no swatch is aria-checked and every swatch has tabIndex -1: Tab skips the whole group. Use the same fallback as applyAppearance" },
+    { todo: "BUG (Low): syncAppearancePickers (src/renderer/settings.js) uses settings.accentColor || 'gold' without the ACCENTS check applyAppearance does, so with an unknown value (e.g. 'teal' from a hand edit or a newer version) no swatch is aria-checked and every swatch has tabIndex -1: Tab skips the whole group. Use the same fallback as applyAppearance" },
     () => {
       R.run("settings = { accentColor: 'teal', theme: 'dark' }; applyAppearance(); syncAppearancePickers()");
       assert.equal(root().dataset.accent, 'gold');
