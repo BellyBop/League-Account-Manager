@@ -9,16 +9,16 @@ const { buildLiveView, isLivePhase } = require('../lib/liveGame');
 const { fetchActiveGame, fetchRankEntries, fetchPuuidByRiotId, getChampionCatalogMap, getIconData } = require('../lib/riotApi');
 
 function registerLiveGameIpc() {
-  // The live game panel under the active-account widget — only ever for the
-  // account signed in on this PC. The region is the tracked account's; for
-  // an untracked one it is the client's Region, or the default region when
+  // The live game panel under the Signed-in Account widget — only ever for
+  // the player signed in on this PC. The Region is the tracked Account's; for
+  // an untracked player it is the client's Region, or the default Region when
   // the client's is unknown.
   ipcMain.handle(channels.LIVE_GAME, async () => {
     try {
       const ctx = await getLiveGameContext();
       const settings = getSettings();
-      // Match the signed-in account to a card by Riot ID, as the active-account
-      // widget does — the client's puuid never equals a card's API puuid.
+      // Match the Signed-in Account by Riot ID, as the Signed-in Account
+      // widget does — the client's puuid never equals an Account's API puuid.
       // One Riot ID on two Regions: the client's Region picks the Account, and
       // with that unknown the player is treated as untracked. The lookup's
       // puuid is left out, for the reason above.
@@ -26,7 +26,7 @@ function registerLiveGameIpc() {
       const tracked = findSignedInAccount(getAccounts(), { riotId, region: clientRegion });
       const region = (tracked && tracked.region) || clientRegion || settings.defaultRegion || 'oce';
       // The puuid the Riot API knows this player by, for this API key: the
-      // card's (resolved through this key), else looked up by Riot ID.
+      // Account's (resolved through this key), else looked up by Riot ID.
       let apiPuuid = tracked && tracked.cache && tracked.cache.puuid ? tracked.cache.puuid : null;
       if (!apiPuuid && isLivePhase(ctx.phase) && settings.apiKey && ctx.gameName && ctx.tagLine) {
         try {

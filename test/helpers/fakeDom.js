@@ -39,8 +39,6 @@ function makeDom() {
       this.parent = null;
       this.clicks = 0;
     }
-    // Assigning '' clears children (renderFindResults empties its box that
-    // way). Other markup is stored but not parsed.
     get value() {
       if (this.tagName !== 'SELECT') return this._value;
       const opt = this._selectedOption;
@@ -50,6 +48,8 @@ function makeDom() {
       if (this.tagName !== 'SELECT') { this._value = v; return; }
       this._selectedOption = this.descendants().find((o) => o.tagName === 'OPTION' && o.value === String(v)) || null;
     }
+    // Assigning '' clears children (renderFindResults empties its box that
+    // way). Other markup is stored but not parsed.
     get innerHTML() { return this._html || ''; }
     set innerHTML(v) {
       this._html = String(v);
