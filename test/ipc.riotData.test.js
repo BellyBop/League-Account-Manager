@@ -216,7 +216,7 @@ describe('riot-data IPC', () => {
       assert.equal(store.getAccounts()[0].lpLog.length, 1);
     });
 
-    // One Riot ID tracked on two Regions: client data goes to the card for
+    // One Riot ID tracked on two Regions: client data goes to the Account for
     // the client's Region, and to neither when that Region is unknown.
     const twoRegions = () => {
       store.saveSettings({ ...store.getSettings(), apiKey: 'RGAPI-k' });
@@ -232,7 +232,7 @@ describe('riot-data IPC', () => {
     });
     const byId = () => Object.fromEntries(store.getAccounts().map((a) => [a.id, a]));
 
-    await t.test('same Riot ID on two Regions: inventory, honor and LP go to the card for the client\'s Region only', async (t) => {
+    await t.test('same Riot ID on two Regions: inventory, honor and LP go to the Account for the client\'s Region only', async (t) => {
       reset(t);
       twoRegions();
       lcuFake.next = twoRegionStatus('na');
@@ -262,7 +262,7 @@ describe('riot-data IPC', () => {
       }
     });
 
-    await t.test('one card matching the Riot ID still gets the data, whatever the client\'s Region', async (t) => {
+    await t.test('one Account matching the Riot ID still gets the data, whatever the client\'s Region', async (t) => {
       reset(t);
       seed();
       lcuFake.next = { ...twoRegionStatus('euw'), gameName: 'A', tagLine: '1', standing: { ...twoRegionStatus('euw').standing, riotId: 'A#1' } };

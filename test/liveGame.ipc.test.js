@@ -66,7 +66,7 @@ describe('live game IPC', () => {
     assert.deepEqual(sent.resolved, [], 'no lookup needed');
   });
 
-  test('same Riot ID on two Regions: the card for the client\'s Region is used', async () => {
+  test('same Riot ID on two Regions: the Account for the client\'s Region is used', async () => {
     store.saveAccounts([
       { id: 'euw', riotId: 'Main#EUW', region: 'euw', cache: { puuid: 'api-euw' } },
       { id: 'na', riotId: 'Main#EUW', region: 'na', cache: { puuid: 'api-na' } },
@@ -76,7 +76,7 @@ describe('live game IPC', () => {
     assert.deepEqual(sent.active, [['api-na', 'na']]);
   });
 
-  test('same Riot ID on two Regions and the client\'s Region unknown: neither card\'s puuid is used', async () => {
+  test('same Riot ID on two Regions and the client\'s Region unknown: neither Account\'s puuid is used', async () => {
     store.saveAccounts([
       { id: 'euw', riotId: 'Main#EUW', region: 'euw', cache: { puuid: 'api-euw' } },
       { id: 'na', riotId: 'Main#EUW', region: 'oce', cache: { puuid: 'api-oce' } },
@@ -479,7 +479,7 @@ describe('live game IPC: end to end with a fake League Client and Riot API', () 
     assert.ok(riotCalls.every(([, a]) => a.region === 'oce'));
   });
 
-  test('one Riot ID tracked on two Regions: the panel uses the card for the League Client\'s Region', async () => {
+  test('one Riot ID tracked on two Regions: the panel uses the Account for the League Client\'s Region', async () => {
     store.saveAccounts([
       { id: 'oce', riotId: 'Belly腹#999', region: 'oce', cache: { puuid: 'api-me' } },
       { id: 'euw', riotId: 'Belly腹#999', region: 'euw', cache: { puuid: 'api-me-euw' } },

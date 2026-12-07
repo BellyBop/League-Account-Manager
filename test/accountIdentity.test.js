@@ -267,3 +267,25 @@ describe('Account Identity (main process)', () => {
     assert.deepEqual(readStored()[0], { id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr', lpLog, cache: { rank: 'GOLD' } });
   });
 });
+
+describe('signedInLookup', () => {
+  const test = require('node:test');
+  const assert = require('node:assert/strict');
+  const { signedInLookup } = require('../lib/accountIdentity');
+
+  test('builds puuid, Riot ID and Region from the League Client data', () => {
+    assert.deepEqual(
+      signedInLookup({ puuid: 'p', gameName: 'Faker', tagLine: 'KR1', region: 'kr', summonerLevel: 30 }),
+      { puuid: 'p', riotId: 'Faker#KR1', region: 'kr' });
+  });
+
+  test('no Riot ID when the game name or tag line is missing', () => {
+    assert.equal(signedInLookup({ puuid: 'p', gameName: 'Faker', tagLine: '', region: 'kr' }).riotId, null);
+    assert.equal(signedInLookup({ puuid: 'p', tagLine: 'KR1', region: 'kr' }).riotId, null);
+  });
+
+  test('no Region (or puuid) when the client does not know it', () => {
+    assert.deepEqual(signedInLookup({ gameName: 'Faker', tagLine: 'KR1' }), { puuid: null, riotId: 'Faker#KR1', region: null });
+    assert.deepEqual(signedInLookup(), { puuid: null, riotId: null, region: null });
+  });
+});

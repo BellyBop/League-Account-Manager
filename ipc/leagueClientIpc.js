@@ -5,7 +5,7 @@ const channels = require('../ipcChannels');
 const { getCurrentSummoner } = require('../lib/leagueClientApi');
 const { getAccounts, saveAccounts } = require('../lib/store');
 const { recordLpDelta } = require('../lib/lpLog');
-const { findSignedInAccount } = require('../lib/accountIdentity');
+const { signedInLookup, findSignedInAccount } = require('../lib/accountIdentity');
 const { isLivePhase, resetLiveGameCache } = require('../lib/liveGame');
 const { getDDragonVersion, getChampionIdSet, profileIconUrl } = require('../lib/riotApi');
 
@@ -94,13 +94,10 @@ function registerLeagueClientIpc() {
     // cache, e.g. from an expired key) has no puuid to compare against, and
     // would otherwise never match even though it's clearly one of yours.
     // With one Riot ID tracked on two Regions, the client's Region decides;
-    // unknown Region -> no match, so nothing is saved to the wrong card.
-    const region = summoner.region || null;
-    const matched = findSignedInAccount(getAccounts(), {
-      puuid: summoner.puuid,
-      riotId: summoner.gameName && summoner.tagLine ? `${summoner.gameName}#${summoner.tagLine}` : null,
-      region,
-    });
+    // unknown Region -> no match, so nothing is saved to the wrong Account.
+    const lookup = signedInLookup(summoner);
+    const { region } = lookup;
+    const matched = findSignedInAccount(getAccounts(), lookup);
 
     let profileIcon = null;
     if (summoner.profileIconId != null) {
