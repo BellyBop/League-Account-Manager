@@ -12,7 +12,7 @@ const { freshWorld } = require('./helpers/stubs');
 describe('riot-data IPC', () => {
   freshWorld();
 
-  // ipc/riotDataIpc.js (riot:fetch) and ipc/leagueClientIpc.js, with lib/riotApi.js and
+  // ipc/riotDataIpc.js (riot:fetch) and ipc/leagueClientIpc.js, with lib/riotApi and
   // the LCU client replaced by in-memory fakes.
 
   const test = require('node:test');
@@ -39,10 +39,10 @@ describe('riot-data IPC', () => {
     profileIconUrl: (v, id) => `icon-${v}-${id}`,
     computeMasteryWidget: async () => ({}),
   };
-  stubModule(fromRoot('lib/riotApi.js'), riotFake);
+  stubModule(fromRoot('lib/riotApi/index.js'), riotFake);
 
   const lcuFake = { next: { signedIn: false } };
-  stubModule(fromRoot('lib/leagueClientApi.js'), {
+  stubModule(fromRoot('lib/leagueClient/index.js'), {
     getCurrentSummoner: async () => lcuFake.next,
     closeLeagueClient: async () => ({ ok: true }),
   });
@@ -434,9 +434,9 @@ describe('riot-data IPC: riot:fetch lost-update interleavings', () => {
     profileIconUrl: (v, id) => `icon-${v}-${id}`,
     computeMasteryWidget: async () => ({}),
   };
-  stubModule(fromRoot('lib/riotApi.js'), riotFake);
+  stubModule(fromRoot('lib/riotApi/index.js'), riotFake);
   const lcuFake = { next: { signedIn: false } };
-  stubModule(fromRoot('lib/leagueClientApi.js'), {
+  stubModule(fromRoot('lib/leagueClient/index.js'), {
     getCurrentSummoner: async () => lcuFake.next,
     closeLeagueClient: async () => ({ ok: true }),
   });
@@ -606,10 +606,10 @@ describe('riot-data IPC: dated sessionLP and leagueClient:status edge cases', ()
     profileIconUrl: (v, id) => `icon-${v}-${id}`,
     computeMasteryWidget: async () => ({}),
   };
-  stubModule(fromRoot('lib/riotApi.js'), riotFake);
+  stubModule(fromRoot('lib/riotApi/index.js'), riotFake);
 
   const lcuFake = { next: { signedIn: false } };
-  stubModule(fromRoot('lib/leagueClientApi.js'), {
+  stubModule(fromRoot('lib/leagueClient/index.js'), {
     getCurrentSummoner: async () => lcuFake.next,
     closeLeagueClient: async () => ({ ok: true }),
   });

@@ -12,7 +12,7 @@ const { installElectronStub, stubModule, fromRoot } = require('./helpers/stubs')
 
 const { userDataDir, invoke } = installElectronStub();
 stubModule(fromRoot('lib/riotClient.js'), { readInstallManifest: () => null, localApiRequest: async () => { throw new Error('offline'); } });
-stubModule(fromRoot('lib/leagueClientApi.js'), { getCurrentSummoner: async () => ({ signedIn: false }), signOut: async () => ({ ok: true }) });
+stubModule(fromRoot('lib/leagueClient/index.js'), { getCurrentSummoner: async () => ({ signedIn: false }), signOut: async () => ({ ok: true }) });
 
 const { normalizeTags, MAX_TAG_LENGTH, MAX_TAGS } = require('../lib/tags');
 const store = require('../lib/store');

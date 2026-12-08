@@ -24,12 +24,12 @@ describe('live game IPC', () => {
   const { invoke, userDataDir } = installElectronStub();
 
   let ctx = null;
-  stubModule(fromRoot('lib/leagueClientApi.js'), {
+  stubModule(fromRoot('lib/leagueClient/index.js'), {
     getLiveGameContext: async () => ctx,
     getCurrentSummoner: async () => ({ signedIn: false }),
   });
   const sent = { active: [], resolved: [] };
-  stubModule(fromRoot('lib/riotApi.js'), {
+  stubModule(fromRoot('lib/riotApi/index.js'), {
     fetchActiveGame: async ({ puuid, region }) => {
       sent.active.push([puuid, region]);
       if (!String(puuid).startsWith('api-')) throw new Error(`Exception decrypting ${puuid}`);
@@ -132,9 +132,9 @@ describe('live game IPC: end to end with a fake League Client and Riot API', () 
 
   // QA6: the live game panel end to end in the main process, with only the
   // edges faked:
-  //   fake League Client (lib/riotClient.js stub)  ->  REAL lib/leagueClientApi.js
+  //   fake League Client (lib/riotClient.js stub)  ->  REAL lib/leagueClient/
   //   getLiveGameContext  ->  REAL ipc/liveGameIpc.js  ->  REAL lib/liveGame.js
-  //   ->  strict Riot fake (lib/riotApi.js stub).
+  //   ->  strict Riot fake (lib/riotApi stub).
   //
   // The Riot fake behaves like the real API: it rejects any puuid that isn't an
   // API puuid ("api-...") with "Exception decrypting", the way Riot rejected
@@ -213,7 +213,7 @@ describe('live game IPC: end to end with a fake League Client and Riot API', () 
       [22, { key: 'Ashe', name: 'Ashe' }], [157, { key: 'Yasuo', name: 'Yasuo' }], [238, { key: 'Zed', name: 'Zed' }],
     ]),
   };
-  stubModule(fromRoot('lib/riotApi.js'), {
+  stubModule(fromRoot('lib/riotApi/index.js'), {
     fetchActiveGame: async (args) => {
       riotCalls.push(['active', args]);
       if (spectator.gate) await spectator.gate;
@@ -247,7 +247,7 @@ describe('live game IPC: end to end with a fake League Client and Riot API', () 
   const store = require('../lib/store');
   const ch = require('../ipcChannels');
   const { resetLiveGameCache } = require('../lib/liveGame');
-  const { getCurrentSummoner, getLiveGameContext } = require('../lib/leagueClientApi');
+  const { getCurrentSummoner, getLiveGameContext } = require('../lib/leagueClient');
   require('../ipc/liveGameIpc').registerLiveGameIpc();
   require('../ipc/leagueClientIpc').registerLeagueClientIpc();
 
@@ -635,7 +635,7 @@ describe('live game IPC: end to end with a fake League Client and Riot API', () 
   });
 
   // Holds fetchActiveGame open until `gate` resolves (for race tests).
-  // (The IPC module destructured lib/riotApi.js at require time, so the gate lives in the stub.)
+  // (The IPC module destructured lib/riotApi at require time, so the gate lives in the stub.)
   function riot_gate(gate) {
     spectator.gate = gate;
     return { restore: () => { spectator.gate = null; } };

@@ -3,7 +3,7 @@
 const { ipcMain } = require('electron');
 const channels = require('../ipcChannels');
 const { getSettings, getAccounts } = require('../lib/store');
-const { getLiveGameContext } = require('../lib/leagueClientApi');
+const { getLiveGameContext } = require('../lib/leagueClient');
 const { signedInLookup, findSignedInAccount } = require('../lib/accountIdentity');
 const { buildLiveView, isLivePhase } = require('../lib/liveGame');
 const { fetchActiveGame, fetchRankEntries, fetchPuuidByRiotId, getChampionCatalogMap, getIconData } = require('../lib/riotApi');

@@ -81,7 +81,7 @@ describe('main: window hardening and the accounts-recovery dialog', () => {
     findRiotClientPath: () => null, endRiotClientSession: async () => ({ ok: true }),
     readInstallManifest: () => null, localApiRequest: async () => { throw new Error('no LCU'); },
   });
-  stubModule(fromRoot('lib/leagueClientApi.js'), {
+  stubModule(fromRoot('lib/leagueClient/index.js'), {
     getCurrentSummoner: async () => ({ signedIn: false }), closeLeagueClient: async () => ({ ok: true }),
   });
 

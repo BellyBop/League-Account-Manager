@@ -350,7 +350,7 @@ test('chart: objectives are available without a pointer (keyboard / screen reade
 // --- Arena ------------------------------------------------------------------------
 
 test('arena: every player of a 16-player Arena game appears on the scoreboard',
-  { todo: 'BUG (Low): the scoreboard groups players by info.teams; playerSubteamId/placement are ignored, so Arena players whose teamId has no info.teams entry are dropped (and the rest are labelled Blue/Red side) (renderGameDetails in src/renderer/gameDetails.js, and summarizeMatch in lib/riotApi.js, which builds the teams)' },
+  { todo: 'BUG (Low): the scoreboard groups players by info.teams; playerSubteamId/placement are ignored, so Arena players whose teamId has no info.teams entry are dropped (and the rest are labelled Blue/Red side) (renderGameDetails in src/renderer/gameDetails.js, and summarizeMatch in lib/riotApi/matches.js, which builds the teams)' },
   () => {
     const arena = {
       metadata: { matchId: 'OC1_1' },

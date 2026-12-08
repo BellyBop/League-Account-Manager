@@ -2,7 +2,7 @@
 
 const { ipcMain } = require('electron');
 const channels = require('../ipcChannels');
-const { getCurrentSummoner } = require('../lib/leagueClientApi');
+const { getCurrentSummoner } = require('../lib/leagueClient');
 const { getAccounts, saveAccounts } = require('../lib/store');
 const { recordLpDelta } = require('../lib/lpLog');
 const { signedInLookup, findSignedInAccount } = require('../lib/accountIdentity');
@@ -34,7 +34,7 @@ function sameStanding(a, b) {
 }
 
 // Honor level + active suspensions / chat restrictions (see
-// getAccountStanding in lib/leagueClientApi.js), persisted onto whichever
+// getAccountStanding in lib/leagueClient/standing.js), persisted onto whichever
 // tracked card has that puuid so the warning still shows once the client is
 // closed. Honor is only readable while League is open, so a Riot-Client-only
 // read (League closed / account suspended) keeps the last known honor.

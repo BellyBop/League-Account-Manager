@@ -68,7 +68,7 @@ describe('League Client API', () => {
     endRiotClientSession: async () => ({ ok: true }),
   });
 
-  const { getCurrentSummoner, normalizeRestrictions, parseUserInfo } = require('../lib/leagueClientApi');
+  const { getCurrentSummoner, normalizeRestrictions, parseUserInfo } = require('../lib/leagueClient');
 
   // --- helpers ------------------------------------------------------------------
   const entry = (tier, division, leaguePoints, wins, losses) => ({ tier, division, leaguePoints, wins, losses });
@@ -366,7 +366,7 @@ describe('League Client API', () => {
 describe('League Client API: empty inventory lists', () => {
   freshWorld();
 
-  // Fifth QA pass: lib/leagueClientApi.js inventory reads that feed N30's
+  // Fifth QA pass: lib/leagueClient/inventory.js inventory reads that feed N30's
   // skinsLoaded flag, against a fake LCU (no sockets). A list the client
   // genuinely returns empty must come through as [] ("loaded, none"), not
   // null ("unknown").
@@ -397,7 +397,7 @@ describe('League Client API: empty inventory lists', () => {
     endRiotClientSession: async () => ({ ok: true }),
   });
 
-  const { getCurrentSummoner } = require('../lib/leagueClientApi');
+  const { getCurrentSummoner } = require('../lib/leagueClient');
 
   const champList = [{ id: 1, ownership: { owned: true } }, { id: 2, ownership: { owned: true } }];
   const baseSkinsOnly = [{ id: 1000, isBase: true, ownership: { owned: true } }, { id: 2000, isBase: true, ownership: { owned: true } }];
@@ -421,7 +421,7 @@ describe('League Client API: empty inventory lists', () => {
 
   test(
     'an account with 0 skins whose first read was wallet-only still reports ownedSkins: [] once the lists load',
-    { todo: 'BUG (Low, N45): mergeInventory pickList (lib/leagueClientApi.js:113, 117) treats an empty fresh list as "nothing new" and keeps the cached null, so after a warming-up first read a 0-skin account reports ownedSkins: null for the rest of the session; leagueClientIpc then never sets skinsLoaded and Find calls its skins unknown (safe direction)' },
+    { todo: 'BUG (Low, N45): mergeInventory pickList (lib/leagueClient/inventory.js:48, 53) treats an empty fresh list as "nothing new" and keeps the cached null, so after a warming-up first read a 0-skin account reports ownedSkins: null for the rest of the session; leagueClientIpc then never sets skinsLoaded and Find calls its skins unknown (safe direction)' },
     async () => {
       lcu.puuid = 'p2'; // the inventory cache is per puuid and outlives a client restart
       const first = await getCurrentSummoner(true); // champions/skins still warming: wallet only

@@ -4,7 +4,7 @@ const { app, ipcMain, clipboard, shell } = require('electron');
 const { spawn } = require('child_process');
 const channels = require('../ipcChannels');
 const { findRiotClientPath, endRiotClientSession } = require('../lib/riotClient');
-const { closeLeagueClient } = require('../lib/leagueClientApi');
+const { closeLeagueClient } = require('../lib/leagueClient');
 
 const SIGN_OUT_RETRY_ATTEMPTS = 5;
 const SIGN_OUT_RETRY_DELAY_MS = 1000;

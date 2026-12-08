@@ -300,7 +300,7 @@ describe('store: non-object entries and the unreadable-file guard', () => {
     readInstallManifest: () => null,
     localApiRequest: async () => { throw new Error('no LCU in tests'); },
   });
-  stubModule(fromRoot('lib/leagueClientApi.js'), {
+  stubModule(fromRoot('lib/leagueClient/index.js'), {
     getCurrentSummoner: async () => ({ signedIn: false }),
     closeLeagueClient: async () => ({ ok: true }),
   });

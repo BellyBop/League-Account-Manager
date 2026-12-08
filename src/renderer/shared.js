@@ -63,8 +63,9 @@ export function setSortBy(value) { sortBy = value; }
 export function setSignedInAccountStatus(value) { signedInAccountStatus = value; }
 export function setAppVersion(value) { appVersion = value; }
 
-// Functions the entry module owns that feature modules call: openAccountModal
-// (a card's Edit button), and renderSignedInAccount / refreshSignedInAccount (the
+// Functions feature modules call that would otherwise close an import cycle:
+// openAccountModal (accountModal.js; a card's Edit button), and
+// renderSignedInAccount / refreshSignedInAccount (signedInAccount.js; the
 // Signed-in Account widget, redrawn with the list and after a refresh). The
 // entry fills this in when it loads, so no feature module imports the entry.
 export const entryActions = {};
@@ -122,7 +123,7 @@ export function friendlyError(code) {
     default:
       // A malformed cached puuid causes this (Riot 400s "Exception decrypting
       // <puuid>" on every by-puuid call) — the app already re-resolves and
-      // retries once automatically (see fetchAccountData in lib/riotApi.js), so this
+      // retries once automatically (see fetchAccountData in lib/riotApi/accountData.js), so this
       // only ever reaches the UI if that retry also failed.
       if (code && /exception decrypting/i.test(code)) {
         return 'Riot API hiccup resolving this account — wait a moment and refresh again.';

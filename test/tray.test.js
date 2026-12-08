@@ -104,7 +104,7 @@ describe('tray: created by main.js, menu and close-to-tray', () => {
     findRiotClientPath: () => null, endRiotClientSession: async () => ({ ok: true }),
     readInstallManifest: () => null, localApiRequest: async () => { throw new Error('no LCU'); },
   });
-  stubModule(fromRoot('lib/leagueClientApi.js'), {
+  stubModule(fromRoot('lib/leagueClient/index.js'), {
     getCurrentSummoner: async () => ({ signedIn: false }), closeLeagueClient: async () => ({ ok: true }),
   });
 
@@ -297,7 +297,7 @@ describe('tray: startup continues when the icon cannot be created', () => {
     findRiotClientPath: () => null, endRiotClientSession: async () => ({ ok: true }),
     readInstallManifest: () => null, localApiRequest: async () => { throw new Error('no LCU'); },
   });
-  stubModule(fromRoot('lib/leagueClientApi.js'), {
+  stubModule(fromRoot('lib/leagueClient/index.js'), {
     getCurrentSummoner: async () => ({ signedIn: false }), closeLeagueClient: async () => ({ ok: true }),
   });
 
@@ -383,7 +383,7 @@ describe('tray: with no icon, close-to-tray does not hide the window', () => {
     findRiotClientPath: () => null, endRiotClientSession: async () => ({ ok: true }),
     readInstallManifest: () => null, localApiRequest: async () => { throw new Error('no LCU'); },
   });
-  stubModule(fromRoot('lib/leagueClientApi.js'), {
+  stubModule(fromRoot('lib/leagueClient/index.js'), {
     getCurrentSummoner: async () => ({ signedIn: false }), closeLeagueClient: async () => ({ ok: true }),
   });
 
