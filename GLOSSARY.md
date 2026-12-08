@@ -32,6 +32,26 @@ _Avoid_: credentials, account (for the username)
 The Account currently signed in to the Riot Client on this PC.
 _Avoid_: active account, current account, logged-in account
 
+**Daily Record**:
+A saved summary of one Account's day: for each Queue it played, that day's wins, losses and playtime, and for each ranked Queue, the rank it ended the day on. Rank history and stats are built from Daily Records.
+_Avoid_: snapshot, history entry, log (the LP log is a different thing)
+
+**Queue**:
+The kind of game an Account played, such as Solo/Duo, Flex, ARAM or Arena. Only Solo/Duo, Flex and Ranked 5s are ranked Queues.
+_Avoid_: game mode, mode
+
+**Loot**:
+The crafting items an Account holds in the League Client: essences, keys and key fragments, chests, champion and skin shards, and event tokens. Blue Essence and RP are not Loot.
+_Avoid_: inventory (that is the whole collection), hextech, crafting
+
+**Decay**:
+The automatic loss of Solo/Duo rank that a Diamond-or-higher Account suffers when it goes too long without playing ranked Solo/Duo.
+_Avoid_: inactivity (except for Riot's own "inactive" flag), rank loss
+
+**Days Until Decay**:
+How many days a Diamond-or-higher Account can go without a ranked Solo/Duo game before Decay begins, as the League Client last reported it.
+_Avoid_: decay bank, grace period
+
 ## Riot systems
 
 **Riot API**:
