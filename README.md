@@ -182,9 +182,9 @@ data automatically; use **↻** to refresh.
     per-player ranks for the live game panel) and `mastery.js` (the champion mastery
     widget), behind `index.js`
   - `lib/leagueClient/` — the local League Client (LCU): `connection.js` (lockfile and
-    the HTTP helpers every other part goes through), `inventory.js` (wallet and
+    the LCU HTTP helpers every other part goes through), `inventory.js` (wallet and
     collection), `standing.js` (honor and penalties), `gameflow.js` (game flow and
-    per-game LP capture), `summoner.js` (the regular poll) and `liveGameContext.js`
+    per-game LP capture), `signedInPoll.js` (the regular poll of the Signed-in Account) and `liveGameContext.js`
     (read-only champ select for the live game panel), behind `index.js`
 - `preload.js` — the sandboxed bridge between the UI and the main process
 - `src/` — the UI (`index.html`, `styles.css`), as native ES modules with no bundler
