@@ -791,4 +791,52 @@ describe('riot-data IPC: dated sessionLP and leagueClient:status edge cases', ()
       assert.equal(fs.statSync(store.accountsPath()).mtimeMs, mtime);
     });
   });
+
+  test('Decay in leagueClient:status', async (t) => {
+    const DAY = 24 * HOUR;
+    const withDecay = (puuid, decay) => ({ ...status(puuid, null), decay });
+    const soloGame = (endedAt) => ({ matchId: `OC1_${endedAt}`, queueId: 420, win: true, remake: false, gameEndTimestamp: endedAt });
+    const diamond = (games = []) => ({ puuid: 'p1', solo: { tier: 'DIAMOND', rank: 'II', lp: 10 }, games });
+
+    await t.test('a reading is stored on the matched Account with the newest Solo/Duo game it knew of, and returned', async (t) => {
+      reset(t);
+      seed([{ cache: diamond([soloGame(NOW - 2 * DAY), { ...soloGame(NOW - HOUR), queueId: 440 }]) }, { cache: { puuid: 'p2' } }]);
+      lcuFake.next = withDecay('p1', { daysUntilDecay: 12, readAt: NOW });
+      const res = await invoke(ch.LEAGUE_CLIENT_STATUS);
+      const [a1, a2] = store.getAccounts();
+      const expected = { daysUntilDecay: 12, readAt: NOW, lastSoloGameAt: NOW - 2 * DAY };
+      assert.deepEqual(a1.decay, expected);
+      assert.deepEqual(res.decay, expected);
+      assert.equal(a2.decay, undefined);
+    });
+
+    await t.test('no reading keeps the stored one', async (t) => {
+      reset(t);
+      const stored = { daysUntilDecay: 9, readAt: NOW - DAY, lastSoloGameAt: null };
+      seed([{ cache: diamond(), decay: stored }]);
+      lcuFake.next = withDecay('p1', null);
+      const res = await invoke(ch.LEAGUE_CLIENT_STATUS);
+      assert.deepEqual(store.getAccounts()[0].decay, stored);
+      assert.deepEqual(res.decay, stored);
+    });
+
+    await t.test('the same count on the same local day writes nothing; a new day or a new count is saved', async (t) => {
+      reset(t);
+      seed([{ cache: diamond(), decay: { daysUntilDecay: 12, readAt: NOW - HOUR, lastSoloGameAt: null } }]);
+      lcuFake.next = withDecay('p1', { daysUntilDecay: 12, readAt: NOW });
+      const mtime = fs.statSync(store.accountsPath()).mtimeMs;
+      await invoke(ch.LEAGUE_CLIENT_STATUS);
+      assert.equal(fs.statSync(store.accountsPath()).mtimeMs, mtime);
+      assert.equal(store.getAccounts()[0].decay.readAt, NOW - HOUR, 'the count still dates from that day');
+
+      lcuFake.next = withDecay('p1', { daysUntilDecay: 13, readAt: NOW });
+      await invoke(ch.LEAGUE_CLIENT_STATUS);
+      assert.deepEqual(store.getAccounts()[0].decay, { daysUntilDecay: 13, readAt: NOW, lastSoloGameAt: null });
+
+      // Played a game yesterday (+1) and a day passed (-1): same count, new day.
+      lcuFake.next = withDecay('p1', { daysUntilDecay: 13, readAt: NOW + DAY });
+      await invoke(ch.LEAGUE_CLIENT_STATUS);
+      assert.equal(store.getAccounts()[0].decay.readAt, NOW + DAY);
+    });
+  });
 });

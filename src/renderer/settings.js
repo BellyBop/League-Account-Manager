@@ -95,6 +95,7 @@ export function openSettings() {
   el('fieldLaunchOnStartup').checked = !!settings.launchOnStartup;
   el('fieldAutoUpdate').checked = settings.autoUpdateCheck !== false;
   el('fieldCloseToTray').checked = !!settings.closeToTray;
+  el('fieldDecayNotify').checked = !!settings.decayNotify;
   syncAppearancePickers();
   syncLootChecklist();
   el('fieldLocalIncludePasswords').checked = !!settings.localBackupIncludePasswords;
@@ -168,7 +169,8 @@ export async function saveSettings() {
   // An empty field means "keep the saved key" (it's never pre-filled).
   const keyChanged = apiKey !== '';
   const closeToTray = el('fieldCloseToTray').checked;
-  const changes = { defaultRegion, launchOnStartup, autoUpdateCheck, closeToTray };
+  const decayNotify = el('fieldDecayNotify').checked;
+  const changes = { defaultRegion, launchOnStartup, autoUpdateCheck, closeToTray, decayNotify };
   if (keyChanged) changes.apiKey = apiKey;
 
   setSettings(await window.api.saveSettings(changes));

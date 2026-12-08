@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Signed-in Account widget: who is signed in to the League Client on this
-// PC, polled every 15s. Mirrors that client's inventory, Loot, standing and
+// PC, polled every 15s. Mirrors that client's inventory, Loot, Decay, standing and
 // LP changes onto the matching card, feeds the tray, and signs out.
 //
 // Interface: startSignedInAccountPolling(), setupSignedInAccountWidget(),
@@ -14,6 +14,7 @@ import {
 import { render } from './accountList.js';
 import { standingKey, sameInventory, jumpToCard } from './cards.js';
 import { sameLoot } from './loot.js';
+import { sameDecay } from './decay.js';
 import { updateLivePanel } from './liveGame.js';
 import { schedulePostGameRefresh } from './refreshSchedule.js';
 import { trayTodayText } from './today.js';
@@ -80,6 +81,17 @@ async function runSignedInAccountRefresh(forceInventory) {
     const matched = accounts.find((a) => a.id === signedInAccountStatus.matchedAccountId);
     if (matched && !(sameLoot(matched.loot, freshLoot) && matched.loot.fetchedAt === freshLoot.fetchedAt)) {
       matched.loot = freshLoot;
+      if (!(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) render();
+    }
+  }
+
+  // Days Until Decay — the main process stored any new reading (account.decay);
+  // mirror it so the card's warning updates straight away.
+  const freshDecay = signedInAccountStatus.decay;
+  if (freshDecay && signedInAccountStatus.matchedAccountId) {
+    const matched = accounts.find((a) => a.id === signedInAccountStatus.matchedAccountId);
+    if (matched && !sameDecay(matched.decay, freshDecay)) {
+      matched.decay = freshDecay;
       if (!(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) render();
     }
   }

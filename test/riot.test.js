@@ -106,6 +106,18 @@ describe('Riot API', () => {
       assert.ok(requests.some((r) => r.url.startsWith('https://sea.api.riotgames.com/lol/match/v5/')), 'OCE match data is on SEA');
     });
 
+    await t.test('keeps Riot\'s inactive flag on the Solo/Duo rank only (Decay fallback)', async () => {
+      routes = baseRoutes({
+        entries: [
+          { queueType: 'RANKED_SOLO_5x5', tier: 'DIAMOND', rank: 'IV', leaguePoints: 0, wins: 10, losses: 8, inactive: true },
+          { queueType: 'RANKED_FLEX_SR', tier: 'DIAMOND', rank: 'IV', leaguePoints: 0, wins: 1, losses: 2, inactive: true },
+        ],
+      });
+      const data = await riot.fetchAccountData({ apiKey: 'k', riotId: 'A#B', region: 'oce' });
+      assert.deepEqual(data.solo, { tier: 'DIAMOND', rank: 'IV', lp: 0, wins: 10, losses: 8, inactive: true });
+      assert.deepEqual(data.flex, { tier: 'DIAMOND', rank: 'IV', lp: 0, wins: 1, losses: 2 });
+    });
+
     await t.test('picks the Ranked 5s entry and ignores TFT', async () => {
       routes = baseRoutes({
         entries: [

@@ -133,7 +133,7 @@ test('appearance pickers', async (t) => {
 // ---------------------------------------------------------------------------
 // Settings Save sends closeToTray; CSV export feedback; playtime in the strip
 // ---------------------------------------------------------------------------
-test('Settings Save carries closeToTray (and nothing appearance-related)', async () => {
+test('Settings Save carries closeToTray and decayNotify (and nothing appearance-related)', async () => {
   const saves = [];
   const R = loadRenderer({ saveSettings: async (c) => { saves.push(c); return { ...c }; }, validateApiKey: async () => ({ ok: true }) });
   R.run('settings = { apiKeySet: true, apiKeyFormatOk: true, accentColor: "pink" }');
@@ -143,9 +143,10 @@ test('Settings Save carries closeToTray (and nothing appearance-related)', async
   R.byId('fieldCloseToTray').checked = true;
   R.byId('fieldLaunchOnStartup').checked = false;
   R.byId('fieldAutoUpdate').checked = true;
+  R.byId('fieldDecayNotify').checked = true;
   R.byId('fieldApiKey').value = '';
   await R.saveSettings();
-  assert.deepEqual({ ...saves[0] }, { defaultRegion: 'euw', launchOnStartup: false, autoUpdateCheck: true, closeToTray: true });
+  assert.deepEqual({ ...saves[0] }, { defaultRegion: 'euw', launchOnStartup: false, autoUpdateCheck: true, closeToTray: true, decayNotify: true });
 });
 
 test('openSettings shows the saved closeToTray state', () => {
@@ -156,6 +157,10 @@ test('openSettings shows the saved closeToTray state', () => {
   R.run("settings = { accentColor: 'gold', theme: 'dark' }");
   R.openSettings();
   assert.equal(R.byId('fieldCloseToTray').checked, false);
+  assert.equal(R.byId('fieldDecayNotify').checked, false, 'Decay notifications are off unless turned on');
+  R.run("settings = { decayNotify: true, accentColor: 'gold', theme: 'dark' }");
+  R.openSettings();
+  assert.equal(R.byId('fieldDecayNotify').checked, true);
 });
 
 // ---------------------------------------------------------------------------

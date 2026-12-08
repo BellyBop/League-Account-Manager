@@ -327,6 +327,22 @@ describe('backup: local and cloud backup / restore', () => {
       const out = backup.normalizeRestoredAccounts([{}, { loot: 'lots' }, { loot: [1, 2] }]);
       for (const a of out) assert.equal('loot' in a, false);
     });
+
+    await t.test('the Decay reading travels in the backup; a malformed one is cleaned or dropped', () => {
+      const decay = { daysUntilDecay: 12, readAt: 1700, lastSoloGameAt: 1600 };
+      store.saveAccounts([{ id: 'x', accountType: 'L', riotId: 'X#1', decay }]);
+      const [exported] = backup.buildBackupPayload(null).accounts;
+      assert.deepEqual(backup.normalizeRestoredAccounts([exported])[0].decay, decay);
+
+      const [cleaned, dropped, none] = backup.normalizeRestoredAccounts([
+        { decay: { daysUntilDecay: 3, readAt: 1700, lastSoloGameAt: 'soon', extra: '<img>' } },
+        { decay: { daysUntilDecay: '3', readAt: 1700 } },
+        {},
+      ]);
+      assert.deepEqual(cleaned.decay, { daysUntilDecay: 3, readAt: 1700, lastSoloGameAt: null });
+      assert.equal('decay' in dropped, false);
+      assert.equal('decay' in none, false);
+    });
   });
 
   test('snapshotBeforeRestore / undoLastRestore', async (t) => {
