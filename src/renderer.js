@@ -37,6 +37,7 @@ import {
   refreshSignedInAccount, renderSignedInAccount, setupSignedInAccountWidget, startSignedInAccountPolling,
 } from './renderer/signedInAccount.js';
 import { setupUpdateBanner, watchUpdateStatus } from './renderer/updateBanner.js';
+import { loadDailyRecords } from './renderer/dailyData.js';
 
 // ---------------------------------------------------------------------------
 // Init
@@ -67,6 +68,10 @@ async function init() {
   applyZoomLevel(settings.zoomLevel || 0);
   render();
   renderMastery();
+  // Daily Records for the cards' Rank history (and the Stats tab): not
+  // awaited, so the cards show at once; they redraw when it arrives. A
+  // failed read just means no history is shown yet.
+  loadDailyRecords().then(render, (e) => console.error('Daily Records unavailable:', e));
 
   // A key already sitting in settings from a previous launch never goes
   // through saveSettings()'s validate-and-clear-the-banner step — without

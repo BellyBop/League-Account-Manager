@@ -433,6 +433,18 @@ describe('accounts IPC: undo-delete, allow-lists, settings and backup import', (
       assert.equal(store.getAccounts()[0].region, 'euw');
     });
 
+    await t.test('ui.historyOpen (the card Rank history section) is the only ui flag the renderer sets', () => {
+      const [a] = addAccount();
+      invoke(ch.ACCOUNTS_UPDATE, { id: a.id, changes: { ui: { historyOpen: true, evil: '<b>' } } });
+      assert.deepEqual(store.getAccounts()[0].ui, { historyOpen: true });
+      invoke(ch.ACCOUNTS_UPDATE, { id: a.id, changes: { ui: { historyOpen: 'yes' } } });
+      assert.deepEqual(store.getAccounts()[0].ui, { historyOpen: true }, 'a non-boolean changes nothing');
+      invoke(ch.ACCOUNTS_UPDATE, { id: a.id, changes: { ui: { historyOpen: false } } });
+      assert.deepEqual(store.getAccounts()[0].ui, { historyOpen: false });
+      invoke(ch.ACCOUNTS_UPDATE, { id: a.id, changes: { ui: 'open' } });
+      assert.deepEqual(store.getAccounts()[0].ui, { historyOpen: false });
+    });
+
     await t.test('prototype-ish region keys are not "known"', () => {
       const [a] = addAccount();
       for (const region of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {

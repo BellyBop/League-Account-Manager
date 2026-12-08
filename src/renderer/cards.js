@@ -1,8 +1,8 @@
 // ---------------------------------------------------------------------------
 // Account cards: builds one card per Account (head and actions, Decay
-// warning, rank row, Today strip, goal, last LP change, inventory, Loot,
-// recent games, notes) plus drag-to-reorder and the notes drafts that survive
-// a re-render.
+// warning, rank row, Today strip, Rank history, goal, last LP change,
+// inventory, Loot, recent games, notes) plus drag-to-reorder and the notes
+// drafts that survive a re-render.
 //
 // Interface: buildCard(account) -> element; captureNoteDrafts() /
 // restoreNoteDrafts(drafts) around a rebuild of the card list.
@@ -23,6 +23,7 @@ import { buildDecayWarning } from './decay.js';
 import { isTagFiltered, toggleTagFilter } from './filters.js';
 import { openGameModal } from './gameDetails.js';
 import { todayBadge } from './today.js';
+import { rankHistorySection } from './rankHistory.js';
 
 // Id of the card being dragged (see wireCardDragAndDrop), null otherwise.
 let draggedAccountId = null;
@@ -250,6 +251,7 @@ export function buildCard(account) {
   if (data) {
     card.appendChild(buildRankRow(data));
     card.appendChild(todayBadge(account));
+    card.appendChild(rankHistorySection(account));
     const goalBlock = buildGoalBlock(account);
     if (goalBlock) card.appendChild(goalBlock);
     const lpBlock = buildLastLpBlock(account);

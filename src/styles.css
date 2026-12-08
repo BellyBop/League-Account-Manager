@@ -1118,3 +1118,50 @@ body.compact .live-panel { padding: 8px 10px; }
   overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* ---------- Charts (src/renderer/charts.js) ----------
+   Account colours are set per mark (validated palette in charts.js); text
+   stays in the text inks. Grid and axes are recessive. */
+.chart { display: block; overflow: visible; }
+.chart text { fill: var(--text-dim); font-size: 11px; font-family: inherit; }
+.chart .chart-end-label { fill: var(--text); }
+.chart .chart-empty { font-size: 13px; }
+.chart-grid { stroke: var(--border); stroke-width: 1; }
+.chart-zero { stroke: var(--text-dim); stroke-opacity: 0.5; }
+.chart-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart-line-thin { stroke-width: 1.5; }
+.chart-dot { stroke: var(--bg-panel); stroke-width: 2; }
+.chart-cross { stroke: var(--text-dim); stroke-dasharray: 3 3; }
+.chart-hit { fill: transparent; }
+.chart-bar-up { fill: var(--win); }
+.chart-bar-down { fill: var(--loss); }
+.chart-spark { display: block; flex: none; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 8px; font-size: 12px; color: var(--text); }
+.chart-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.chart-swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; flex: none; }
+.chart-tip {
+  position: fixed; z-index: 60; pointer-events: none; min-width: 140px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 10px; font-size: 12px; color: var(--text); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+.chart-tip-title { font-weight: 600; margin-bottom: 4px; }
+.chart-tip-row { display: flex; justify-content: space-between; gap: 12px; }
+.chart-tip-row > span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+.pos { color: var(--win); }
+.neg { color: var(--loss); }
+
+/* ---------- Rank history (card section, src/renderer/rankHistory.js) ---------- */
+.rank-history { margin-top: 8px; }
+.history-toggle {
+  font: inherit; font-size: 11px; text-transform: uppercase; letter-spacing: 1px;
+  color: var(--text-dim); background: none; border: none; padding: 2px 0; cursor: pointer;
+}
+.history-toggle:hover, .history-toggle[aria-expanded="true"] { color: var(--text); }
+.history-toggle:focus-visible { outline: 1px solid var(--gold); outline-offset: 2px; }
+.history-body {
+  margin-top: 6px; padding: 8px 10px; border-radius: 8px;
+  background: var(--bg-panel-2); border: 1px solid var(--border);
+}
+.history-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.history-summary { font-size: 13px; margin-top: 4px; }
+.history-note, .history-empty { font-size: 11px; color: var(--text-dim); margin: 4px 0 0; }

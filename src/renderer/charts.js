@@ -1,0 +1,376 @@
+// ---------------------------------------------------------------------------
+// Charts shared by the cards' Rank history section and the Stats tab, drawn
+// as inline SVG (the CSP allows no chart library). Plus the pure helpers
+// behind them: rank points, LP gained, bridging days with no rank reading,
+// and the Account colours.
+//
+// Interface: lineChart, chartWithLegend, netBars, sparkline, miniBars;
+// rankPoints, lpGained, bridgeGaps, dataSpan, accountColor, rankAxisLabel,
+// rankText, shortDate.
+// ---------------------------------------------------------------------------
+
+import { accounts, titleCase } from './shared.js';
+
+const CHART_SVG_NS = 'http://www.w3.org/2000/svg';
+
+// --- Pure helpers -----------------------------------------------------------
+
+// Same ladder as lib/rank.js rankValue, on a stored rank reading
+// ({ tier, division, lp }, see lib/dailyRecords.js).
+const CHART_TIERS = [
+  'IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD',
+  'DIAMOND', 'MASTER', 'GRANDMASTER', 'CHALLENGER',
+];
+const CHART_DIVISIONS = ['IV', 'III', 'II', 'I'];
+const CHART_APEX_FROM = CHART_TIERS.indexOf('MASTER');
+
+export function rankPoints(reading) {
+  if (!reading || typeof reading.lp !== 'number' || !Number.isFinite(reading.lp)) return null;
+  const tier = CHART_TIERS.indexOf(reading.tier);
+  if (tier === -1) return null;
+  if (tier >= CHART_APEX_FROM) return tier * 400 + reading.lp;
+  const division = CHART_DIVISIONS.indexOf(reading.division);
+  if (division === -1) return null;
+  return tier * 400 + division * 100 + reading.lp;
+}
+
+// "Gold II 57 LP" / "Master 120 LP" from rank points.
+export function rankText(points) {
+  if (points == null) return '—';
+  const tier = Math.min(CHART_TIERS.length - 1, Math.floor(points / 400));
+  if (tier >= CHART_APEX_FROM) return `${titleCase(CHART_TIERS[tier])} ${points - tier * 400} LP`;
+  const division = Math.floor((points % 400) / 100);
+  return `${titleCase(CHART_TIERS[tier])} ${CHART_DIVISIONS[division]} ${points % 100} LP`;
+}
+
+// Axis label for a gridline on rank points: "Gold II", "Master".
+export function rankAxisLabel(points) {
+  const tier = Math.min(CHART_TIERS.length - 1, Math.floor(points / 400));
+  if (tier >= CHART_APEX_FROM) return points === tier * 400 ? titleCase(CHART_TIERS[tier]) : `${points - tier * 400} LP`;
+  return `${titleCase(CHART_TIERS[tier])} ${CHART_DIVISIONS[Math.floor((points % 400) / 100)]}`;
+}
+
+// LP gained: each value minus the first value with data (nulls stay null).
+// Rank points are one continuous scale, so promotions and demotions need no
+// special case.
+export function lpGained(values) {
+  const first = values.find((v) => v != null);
+  return values.map((v) => (v == null || first == null ? null : v - first));
+}
+
+// Fills the nulls between two known values with a straight line. Leading and
+// trailing nulls stay: the chart covers only the dates with data.
+export function bridgeGaps(values) {
+  const out = values.slice();
+  let last = -1;
+  for (let i = 0; i < out.length; i++) {
+    if (out[i] == null) continue;
+    if (last !== -1 && i - last > 1) {
+      for (let k = last + 1; k < i; k++) out[k] = out[last] + ((out[i] - out[last]) * (k - last)) / (i - last);
+    }
+    last = i;
+  }
+  return out;
+}
+
+// { from, to } indexes of the first and last day any series has a value, or
+// null when none has.
+export function dataSpan(seriesValues) {
+  let from = Infinity;
+  let to = -Infinity;
+  for (const values of seriesValues) {
+    values.forEach((v, i) => {
+      if (v == null) return;
+      from = Math.min(from, i);
+      to = Math.max(to, i);
+    });
+  }
+  return from === Infinity ? null : { from, to };
+}
+
+// The validated categorical palette for the dark chart surface (dataviz
+// reference, checked against --bg-panel #121826 with its validator), in
+// fixed order. Past eight, a neutral grey: a repeated hue would read as the
+// same Account.
+const ACCOUNT_COLORS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
+const ACCOUNT_COLOR_OVERFLOW = '#8a94a6';
+
+// An Account's colour comes from its place in the whole Account list (or in
+// `all`, when given), never from where it sorts or which others are shown.
+export function accountColor(accountId, all = accounts) {
+  const index = all.findIndex((a) => a.id === accountId);
+  return index >= 0 && index < ACCOUNT_COLORS.length ? ACCOUNT_COLORS[index] : ACCOUNT_COLOR_OVERFLOW;
+}
+
+// "5 Mar" from a day key.
+export function shortDate(dayKey) {
+  const [y, m, d] = dayKey.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+}
+
+// --- SVG building -----------------------------------------------------------
+
+function svgEl(tag, attrs = {}, parent) {
+  const e = document.createElementNS(CHART_SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+  if (parent) parent.appendChild(e);
+  return e;
+}
+
+function svgText(parent, attrs, text) {
+  const t = svgEl('text', attrs, parent);
+  t.textContent = text;
+  return t;
+}
+
+function svgRoot(w, h, label) {
+  const svg = svgEl('svg', { viewBox: `0 0 ${w} ${h}`, width: '100%', class: 'chart', role: 'img' });
+  if (label) svg.setAttribute('aria-label', label);
+  return svg;
+}
+
+// One tooltip for every chart, positioned next to the pointer.
+let chartTipEl = null;
+function chartTip() {
+  if (!chartTipEl) {
+    chartTipEl = document.createElement('div');
+    chartTipEl.className = 'chart-tip hidden';
+    document.body.appendChild(chartTipEl);
+  }
+  return chartTipEl;
+}
+
+// rows: [{ color?, label, value, cls? }]. Text only (labels are Riot IDs).
+function showChartTip(evt, title, rows) {
+  const tip = chartTip();
+  tip.innerHTML = '';
+  const head = document.createElement('div');
+  head.className = 'chart-tip-title';
+  head.textContent = title;
+  tip.appendChild(head);
+  for (const r of rows) {
+    const row = document.createElement('div');
+    row.className = 'chart-tip-row';
+    const name = document.createElement('span');
+    if (r.color) {
+      const sw = document.createElement('i');
+      sw.className = 'chart-swatch';
+      sw.style.background = r.color;
+      name.appendChild(sw);
+    }
+    name.appendChild(document.createTextNode(r.label));
+    const value = document.createElement('span');
+    if (r.cls) value.className = r.cls;
+    value.textContent = r.value;
+    row.append(name, value);
+    tip.appendChild(row);
+  }
+  tip.classList.remove('hidden');
+  const x = Math.min(evt.clientX + 14, (window.innerWidth || 1e4) - (tip.offsetWidth || 160) - 8);
+  tip.style.left = `${x}px`;
+  tip.style.top = `${evt.clientY + 14}px`;
+}
+
+function hideChartTip() {
+  if (chartTipEl) chartTipEl.classList.add('hidden');
+}
+
+const signed = (n) => `${n > 0 ? '+' : ''}${Math.round(n)}`;
+const shortName = (label) => String(label).split('#')[0];
+
+/**
+ * LP gained or Rank over time, one line per series, on one axis.
+ * @param {object} opts
+ *   days    day keys, oldest first
+ *   series  [{ id, label, color, values }]: values per day (null = no reading)
+ *   metric  'lp' (values are LP gained) or 'rank' (values are rank points)
+ * Covers only the days some series has a reading; gaps inside are bridged.
+ * Up to 4 series get direct end labels; chartWithLegend adds the legend.
+ */
+export function lineChart({ days, series, metric, width = 900, height = 280 }) {
+  const svg = svgRoot(width, height, metric === 'rank' ? 'Rank over time' : 'LP gained over time');
+  const span = dataSpan(series.map((s) => s.values));
+  if (!span) {
+    svgText(svg, { x: width / 2, y: height / 2, 'text-anchor': 'middle', class: 'chart-empty' }, 'No rank data for these days yet');
+    return svg;
+  }
+  const shown = days.slice(span.from, span.to + 1);
+  const data = series.map((s) => ({ ...s, ys: bridgeGaps(s.values.slice(span.from, span.to + 1)) }));
+  const n = shown.length;
+  const labelled = data.length <= 4;
+  const pad = { l: metric === 'rank' ? 84 : 48, r: labelled ? 96 : 16, t: 12, b: 24 };
+  const all = data.flatMap((d) => d.ys.filter((v) => v != null));
+  let lo = Math.min(...all);
+  let hi = Math.max(...all);
+  if (metric === 'rank') {
+    lo = Math.floor(lo / 100) * 100;
+    hi = Math.ceil((hi + 1) / 100) * 100;
+  } else {
+    lo = Math.min(0, lo);
+    hi = Math.max(0, hi);
+  }
+  if (hi === lo) hi = lo + (metric === 'rank' ? 100 : 10);
+  const plotW = width - pad.l - pad.r;
+  const plotH = height - pad.t - pad.b;
+  const X = (i) => pad.l + (n === 1 ? plotW / 2 : (i / (n - 1)) * plotW);
+  const Y = (v) => pad.t + (1 - (v - lo) / (hi - lo)) * plotH;
+
+  // Recessive grid: division (or tier) lines for Rank, five steps for LP.
+  const ticks = [];
+  if (metric === 'rank') {
+    const step = hi - lo > 1200 ? 400 : 100;
+    for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) ticks.push(v);
+  } else {
+    for (let i = 0; i <= 4; i++) ticks.push(Math.round(lo + ((hi - lo) * i) / 4));
+  }
+  for (const v of ticks) {
+    svgEl('line', { x1: pad.l, x2: width - pad.r, y1: Y(v), y2: Y(v), class: v === 0 && metric === 'lp' ? 'chart-grid chart-zero' : 'chart-grid' }, svg);
+    svgText(svg, { x: pad.l - 8, y: Y(v) + 4, 'text-anchor': 'end', class: 'chart-axis' }, metric === 'rank' ? rankAxisLabel(v) : signed(v));
+  }
+  const dateTicks = n === 1 ? [0] : [...new Set([0, Math.floor((n - 1) / 2), n - 1])];
+  for (const i of dateTicks) {
+    const anchor = n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle';
+    svgText(svg, { x: X(i), y: height - 6, 'text-anchor': anchor, class: 'chart-axis' }, shortDate(shown[i]));
+  }
+
+  const ends = [];
+  for (const d of data) {
+    const points = d.ys.map((v, i) => (v == null ? null : `${X(i).toFixed(1)},${Y(v).toFixed(1)}`));
+    let path = '';
+    let pen = false;
+    for (const p of points) {
+      if (p == null) { pen = false; continue; }
+      path += `${pen ? 'L' : 'M'}${p}`;
+      pen = true;
+    }
+    if (path) svgEl('path', { d: path, class: 'chart-line', stroke: d.color }, svg);
+    const lastIndex = d.ys.map((v, i) => (v == null ? -1 : i)).reduce((a, b) => Math.max(a, b), -1);
+    if (lastIndex >= 0) ends.push({ d, x: X(lastIndex), y: Y(d.ys[lastIndex]) });
+  }
+  if (labelled) {
+    // Nudge end labels apart so they don't collide.
+    const placed = ends.map((e) => ({ ...e, ly: e.y })).sort((a, b) => a.ly - b.ly);
+    for (let i = 1; i < placed.length; i++) if (placed[i].ly - placed[i - 1].ly < 13) placed[i].ly = placed[i - 1].ly + 13;
+    for (const e of placed) {
+      svgEl('circle', { cx: e.x, cy: e.y, r: 4, fill: e.d.color, class: 'chart-dot' }, svg);
+      svgText(svg, { x: e.x + 8, y: e.ly + 4, class: 'chart-end-label' }, shortName(e.d.label));
+    }
+  }
+
+  // Crosshair + tooltip.
+  const cross = svgEl('line', { y1: pad.t, y2: height - pad.b, class: 'chart-cross', visibility: 'hidden' }, svg);
+  const dots = data.map((d) => svgEl('circle', { r: 4, fill: d.color, class: 'chart-dot', visibility: 'hidden' }, svg));
+  const hit = svgEl('rect', { x: pad.l, y: pad.t, width: plotW, height: plotH, class: 'chart-hit' }, svg);
+  const format = (v) => (metric === 'rank' ? rankText(Math.round(v)) : `${signed(v)} LP`);
+  hit.addEventListener('mousemove', (evt) => {
+    if (!svg.getBoundingClientRect) return;
+    const box = svg.getBoundingClientRect();
+    const px = ((evt.clientX - box.left) / box.width) * width;
+    const i = n === 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round(((px - pad.l) / plotW) * (n - 1))));
+    cross.setAttribute('x1', X(i));
+    cross.setAttribute('x2', X(i));
+    cross.setAttribute('visibility', 'visible');
+    data.forEach((d, k) => {
+      const v = d.ys[i];
+      dots[k].setAttribute('visibility', v == null ? 'hidden' : 'visible');
+      if (v != null) { dots[k].setAttribute('cx', X(i)); dots[k].setAttribute('cy', Y(v)); }
+    });
+    const rows = data.filter((d) => d.ys[i] != null)
+      .sort((a, b) => b.ys[i] - a.ys[i])
+      .map((d) => ({ color: d.color, label: shortName(d.label), value: d.values[span.from + i] == null ? `${format(d.ys[i])} (est.)` : format(d.ys[i]) }));
+    showChartTip(evt, shortDate(shown[i]), rows);
+  });
+  hit.addEventListener('mouseleave', () => {
+    hideChartTip();
+    cross.setAttribute('visibility', 'hidden');
+    dots.forEach((dot) => dot.setAttribute('visibility', 'hidden'));
+  });
+  return svg;
+}
+
+// A chart with its legend under it: always for 2+ series (identity is never
+// colour alone), none for one.
+export function chartWithLegend(chart, series) {
+  const wrap = document.createElement('div');
+  wrap.className = 'chart-wrap';
+  wrap.appendChild(chart);
+  if (series.length >= 2) {
+    const legend = document.createElement('div');
+    legend.className = 'chart-legend';
+    for (const s of series) {
+      const item = document.createElement('span');
+      item.className = 'chart-legend-item';
+      const sw = document.createElement('i');
+      sw.className = 'chart-swatch';
+      sw.style.background = s.color;
+      item.appendChild(sw);
+      item.appendChild(document.createTextNode(s.label));
+      legend.appendChild(item);
+    }
+    wrap.appendChild(legend);
+  }
+  return wrap;
+}
+
+/**
+ * Net LP per day: diverging bars around zero, win ink up, loss ink down.
+ * @param {object} opts { days, values, details?(i) -> tooltip rows }
+ */
+export function netBars({ days, values, details, width = 640, height = 180 }) {
+  const svg = svgRoot(width, height, 'Net LP per day');
+  const pad = { l: 44, r: 8, t: 8, b: 22 };
+  const m = Math.max(20, ...values.map((v) => Math.abs(v || 0)));
+  const Y = (v) => pad.t + (1 - (v + m) / (2 * m)) * (height - pad.t - pad.b);
+  const bw = (width - pad.l - pad.r) / Math.max(1, days.length);
+  for (const v of [m, 0, -m]) {
+    svgEl('line', { x1: pad.l, x2: width - pad.r, y1: Y(v), y2: Y(v), class: v === 0 ? 'chart-grid chart-zero' : 'chart-grid' }, svg);
+    svgText(svg, { x: pad.l - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 'chart-axis' }, signed(v));
+  }
+  values.forEach((v, i) => {
+    if (v) {
+      const top = Math.min(Y(v), Y(0));
+      svgEl('rect', {
+        x: pad.l + i * bw + 1, y: top, width: Math.max(1, bw - 2), height: Math.max(1, Math.abs(Y(v) - Y(0))),
+        rx: Math.min(4, bw / 3), class: `chart-bar ${v > 0 ? 'chart-bar-up' : 'chart-bar-down'}`,
+      }, svg);
+    }
+    const hit = svgEl('rect', { x: pad.l + i * bw, y: pad.t, width: bw, height: height - pad.t - pad.b, class: 'chart-hit' }, svg);
+    hit.addEventListener('mousemove', (evt) => {
+      const rows = [{ label: 'Net LP', value: signed(v || 0), cls: v > 0 ? 'pos' : v < 0 ? 'neg' : '' }];
+      showChartTip(evt, shortDate(days[i]), details ? rows.concat(details(i)) : rows);
+    });
+    hit.addEventListener('mouseleave', hideChartTip);
+  });
+  if (days.length) {
+    svgText(svg, { x: pad.l, y: height - 5, class: 'chart-axis' }, shortDate(days[0]));
+    svgText(svg, { x: width - pad.r, y: height - 5, 'text-anchor': 'end', class: 'chart-axis' }, shortDate(days[days.length - 1]));
+  }
+  return svg;
+}
+
+// A small trend line (gaps bridged), no axes.
+export function sparkline(values, color, width = 80, height = 24) {
+  const svg = svgEl('svg', { viewBox: `0 0 ${width} ${height}`, width, height, class: 'chart-spark', 'aria-hidden': 'true' });
+  const span = dataSpan([values]);
+  if (!span) return svg;
+  const ys = bridgeGaps(values).slice(span.from, span.to + 1);
+  const lo = Math.min(...ys);
+  const hi = Math.max(...ys);
+  const n = ys.length;
+  const d = ys.map((v, i) => `${i ? 'L' : 'M'}${(n === 1 ? width / 2 : (i / (n - 1)) * width).toFixed(1)},${(height - 2 - ((v - lo) / (hi - lo || 1)) * (height - 4)).toFixed(1)}`).join('');
+  svgEl('path', { d: n === 1 ? `${d}h1` : d, class: 'chart-line chart-line-thin', stroke: color }, svg);
+  return svg;
+}
+
+// Per-day bars (e.g. playtime), no axes; zero days draw nothing.
+export function miniBars(values, color, width = 80, height = 24) {
+  const svg = svgEl('svg', { viewBox: `0 0 ${width} ${height}`, width, height, class: 'chart-spark', 'aria-hidden': 'true' });
+  const max = Math.max(1, ...values);
+  const bw = width / Math.max(1, values.length);
+  values.forEach((v, i) => {
+    if (!v) return;
+    const h = Math.max(1, (v / max) * height);
+    svgEl('rect', { x: i * bw, y: height - h, width: Math.max(1, bw - 1), height: h, rx: 1, fill: color }, svg);
+  });
+  return svg;
+}
