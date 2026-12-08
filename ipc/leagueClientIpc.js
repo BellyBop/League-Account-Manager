@@ -5,6 +5,7 @@ const channels = require('../ipcChannels');
 const { getCurrentSummoner } = require('../lib/leagueClient');
 const { getAccounts, saveAccounts } = require('../lib/store');
 const { recordLpDelta } = require('../lib/lpLog');
+const { sameLoot } = require('../lib/loot');
 const { signedInLookup, findSignedInAccount } = require('../lib/accountIdentity');
 const { isLivePhase, resetLiveGameCache } = require('../lib/liveGame');
 const { getDDragonVersion, getChampionIdSet, profileIconUrl } = require('../lib/riotApi');
@@ -158,6 +159,13 @@ function registerLeagueClientIpc() {
       };
     }
 
+    // Loot rides on the client's inventory read but is stored on its own
+    // (account.loot), so it can travel in backups while the inventory doesn't.
+    // A read without Loot (failed) keeps whatever was stored.
+    const freshLoot = (summoner.inventory && summoner.inventory.loot) || null;
+    const lootChanged = Boolean(matched && freshLoot && !sameLoot(matched.loot, freshLoot));
+    const loot = freshLoot || (matched && matched.loot) || null;
+
     // Persist inventory + any just-happened per-game LP change onto the matched
     // account, in ONE write. This handler runs on every 15s poll, so: (a) only
     // write when something actually changed, and (b) re-read the accounts file
@@ -165,11 +173,12 @@ function registerLeagueClientIpc() {
     // (riot:fetch) may have rewritten accounts.json since we read it above, and
     // a blind save of our stale copy would clobber its fresh `cache`.
     const lpDelta = summoner.lpDelta && matched ? summoner.lpDelta : null;
-    if (matched && (lpDelta || (inventory && !sameInventory(matched.inventory, inventory)))) {
+    if (matched && (lpDelta || lootChanged || (inventory && !sameInventory(matched.inventory, inventory)))) {
       const fresh = getAccounts();
       const target = fresh.find((a) => a.id === matched.id);
       if (target) {
         if (inventory) target.inventory = inventory;
+        if (lootChanged) target.loot = freshLoot;
         if (lpDelta) recordLpDelta(target, lpDelta);
         saveAccounts(fresh);
       }
@@ -183,6 +192,7 @@ function registerLeagueClientIpc() {
       matchedAccountId: matched ? matched.id : null,
       matchedAccountType: matched ? matched.accountType : null,
       inventory,
+      loot,
       standing: standingInfo ? standingInfo.standing : null,
       standingAccountId: standingInfo ? standingInfo.accountId : null,
       gameJustEnded: summoner.gameJustEnded,

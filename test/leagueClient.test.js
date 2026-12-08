@@ -434,3 +434,115 @@ describe('League Client API: empty inventory lists', () => {
     }
   );
 });
+
+describe('League Client API: Loot', () => {
+  freshWorld();
+
+  // Loot (GLOSSARY.md) read from /lol-loot/v1/player-loot in the same pass as
+  // the wallet. Fixture entries use the field shape of a live 2026-12 client
+  // sample (lootId, type, displayCategories, count, localizedName, itemDesc);
+  // that sample confirmed chests, champion/skin shards and the CURRENCY_*
+  // pattern, and showed the client omits zero-count items. The essence, key
+  // and event-token ids are the expected ones, not yet seen live.
+
+  const test = require('node:test');
+  const assert = require('node:assert/strict');
+  const fs = require('fs');
+  const path = require('path');
+  const { stubModule, fromRoot, makeTempDir } = require('./helpers/stubs');
+
+  const leagueDir = makeTempDir('lam-loot-');
+  fs.writeFileSync(path.join(leagueDir, 'lockfile'), 'LeagueClient:1234:50000:pw:https');
+
+  const lcu = { running: true, puuid: 'p1', loot: null, lootStatus: 200, wallet: { lol_blue_essence: 4396, RP: 28 } };
+  const respond = (status, body) => Promise.resolve({ status, body: status >= 200 && status < 300 ? JSON.stringify(body) : String(body) });
+
+  stubModule(fromRoot('lib/riotClient.js'), {
+    readInstallManifest: () => (lcu.running ? { associated_client: { [leagueDir]: 'x' } } : null),
+    localApiRequest: (_lockfile, _method, endpoint) => {
+      if (endpoint === '/lol-gameflow/v1/gameflow-phase') return respond(200, 'None');
+      if (endpoint === '/lol-summoner/v1/current-summoner') return respond(200, { puuid: lcu.puuid, summonerId: 77, gameName: 'A', tagLine: '1' });
+      if (endpoint === '/lol-inventory/v1/wallet/lol_blue_essence,RP') return respond(200, lcu.wallet);
+      if (endpoint.endsWith('/champions-minimal')) return respond(200, [{ id: 1, ownership: { owned: true } }]);
+      if (endpoint.endsWith('/skins-minimal')) return respond(200, []);
+      if (endpoint === '/lol-loot/v1/player-loot') return lcu.lootStatus === 200 ? respond(200, lcu.loot) : respond(lcu.lootStatus, 'loot down');
+      return respond(404, 'not found');
+    },
+    findRiotClientPath: () => null,
+    endRiotClientSession: async () => ({ ok: true }),
+  });
+
+  const { getCurrentSummoner } = require('../lib/leagueClient');
+
+  const item = (lootId, type, displayCategories, count, localizedName = '', itemDesc = '') =>
+    ({ lootId, lootName: lootId, type, displayCategories, count, localizedName, itemDesc, isRental: type.endsWith('_RENTAL') });
+  const fullLoot = [
+    item('CHAMPION_RENTAL_18', 'CHAMPION_RENTAL', 'CHAMPION', 1, '', 'Tristana'),
+    item('CHAMPION_RENTAL_40', 'CHAMPION_RENTAL', 'CHAMPION', 2, '', 'Janna'),
+    item('CHAMPION_523', 'CHAMPION', 'CHAMPION', 1, '', 'Aphelios'),
+    item('CHAMPION_SKIN_RENTAL_950011', 'SKIN_RENTAL', 'SKIN', 1, '', 'PROJECT: Naafiri'),
+    item('CHAMPION_SKIN_72005', 'SKIN', 'SKIN', 1, '', 'Cosmic Sting Skarner'),
+    item('STATSTONE_66600525', 'STATSTONE', 'ETERNALS', 1, "Kog'Maw - Series 2"),
+    item('WARD_SKIN_RENTAL_122', 'WARDSKIN_RENTAL', 'WARDSKIN', 1, '', 'Trained Dragon Ward'),
+    item('CHEST_champion_mastery', 'CHEST', 'CHEST', 1),
+    item('CHEST_generic', 'CHEST', 'CHEST', 2),
+    item('CURRENCY_champion', 'CURRENCY', '', 4396),
+    item('CURRENCY_RP', 'CURRENCY', '', 28, 'RP'),
+    item('CURRENCY_cosmetic', 'CURRENCY', '', 1250),
+    item('CURRENCY_mythic', 'CURRENCY', '', 10),
+    item('MATERIAL_key', 'MATERIAL', '', 3),
+    item('MATERIAL_key_fragment', 'MATERIAL', '', 2),
+    item('MATERIAL_486', 'MATERIAL', '', 640, 'Spirit Blossom Tokens'),
+  ];
+
+  test.beforeEach(async (t) => {
+    t.mock.method(console, 'log', () => {});
+    lcu.running = false;
+    await getCurrentSummoner(false); // resets module state
+    lcu.running = true;
+    lcu.puuid = `p${Math.random()}`; // the inventory cache is per puuid and outlives a client restart
+    lcu.loot = fullLoot;
+    lcu.lootStatus = 200;
+  });
+
+  test('player loot is mapped to the fixed Loot item set', async () => {
+    const res = await getCurrentSummoner(true);
+    const { fetchedAt, ...loot } = res.inventory.loot;
+    assert.equal(typeof fetchedAt, 'number');
+    assert.deepEqual(loot, {
+      orangeEssence: 1250,
+      mythicEssence: 10,
+      keys: 3,
+      keyFragments: 2,
+      chests: 3,
+      eventTokens: 640,
+      eventTokenName: 'Spirit Blossom Tokens',
+      championShards: 4,
+      skinShards: 2,
+    });
+  });
+
+  test('items the client leaves out count as 0, and no event token is null', async () => {
+    lcu.loot = fullLoot.filter((l) => l.type === 'CURRENCY' && l.lootId !== 'CURRENCY_cosmetic');
+    const { fetchedAt, ...loot } = (await getCurrentSummoner(true)).inventory.loot;
+    assert.deepEqual(loot, {
+      orangeEssence: 0, mythicEssence: 10, keys: 0, keyFragments: 0, chests: 0,
+      eventTokens: null, eventTokenName: null, championShards: 0, skinShards: 0,
+    });
+  });
+
+  test('a failed Loot read leaves BE/RP intact and reports no Loot', async () => {
+    lcu.lootStatus = 503;
+    const { inventory } = await getCurrentSummoner(true);
+    assert.equal(inventory.blueEssence, 4396);
+    assert.equal(inventory.riotPoints, 28);
+    assert.equal(inventory.loot, null);
+  });
+
+  test('a failed Loot read after a good one keeps the last Loot', async () => {
+    await getCurrentSummoner(true);
+    lcu.lootStatus = 503;
+    const { inventory } = await getCurrentSummoner(true);
+    assert.equal(inventory.loot.keys, 3);
+  });
+});

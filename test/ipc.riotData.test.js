@@ -747,4 +747,36 @@ describe('riot-data IPC: dated sessionLP and leagueClient:status edge cases', ()
       }
     );
   });
+
+  test('Loot in leagueClient:status', async (t) => {
+    const loot = (keys) => ({
+      orangeEssence: 1250, mythicEssence: 0, keys, keyFragments: 2, chests: 1,
+      eventTokens: null, eventTokenName: null, championShards: 4, skinShards: 2, fetchedAt: NOW,
+    });
+    const inv = (l) => ({ blueEssence: 100, riotPoints: 0, ownedChampionIds: [1], ownedSkins: [], loot: l, fetchedAt: NOW });
+
+    await t.test('Loot is stored on the matched Account, outside its inventory, and returned', async (t) => {
+      reset(t);
+      seed([{ cache: { puuid: 'p1' } }, { cache: { puuid: 'p2' } }]);
+      lcuFake.next = status('p1', inv(loot(3)));
+      const res = await invoke(ch.LEAGUE_CLIENT_STATUS);
+      const [a1, a2] = store.getAccounts();
+      assert.deepEqual(a1.loot, loot(3));
+      assert.equal(a1.inventory.loot, undefined);
+      assert.deepEqual(res.loot, loot(3));
+      assert.equal(a2.loot, undefined, 'a never-read Account has no Loot object');
+    });
+
+    await t.test('no Loot in the read keeps the stored Loot; changed Loot replaces it', async (t) => {
+      reset(t);
+      seed([{ cache: { puuid: 'p1' }, loot: loot(3) }]);
+      lcuFake.next = status('p1', inv(null));
+      const res = await invoke(ch.LEAGUE_CLIENT_STATUS);
+      assert.deepEqual(store.getAccounts()[0].loot, loot(3));
+      assert.deepEqual(res.loot, loot(3));
+      lcuFake.next = status('p1', inv(loot(5)));
+      await invoke(ch.LEAGUE_CLIENT_STATUS);
+      assert.equal(store.getAccounts()[0].loot.keys, 5);
+    });
+  });
 });
