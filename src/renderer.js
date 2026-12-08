@@ -24,6 +24,7 @@ import {
 import { setSearchText, setupFilterPanel } from './renderer/filters.js';
 import { openFindModal, renderFindResults } from './renderer/find.js';
 import { setupGameTabs } from './renderer/gameDetails.js';
+import { setupLootChecklist } from './renderer/loot.js';
 import { loadMastery, refreshMastery, renderMastery } from './renderer/mastery.js';
 import { closeOverlay, setupModals } from './renderer/modals.js';
 import { scheduleMidnightRefresh } from './renderer/refreshSchedule.js';
@@ -150,6 +151,7 @@ function wireEvents() {
   });
   setupFilterPanel();
   setupAppearance();
+  setupLootChecklist(); // ticks re-sync each time Settings opens
   el('exportCsvBtn').addEventListener('click', exportCsv);
   el('findBtn').addEventListener('click', openFindModal);
   el('gameModalCloseBtn').addEventListener('click', () => closeOverlay(el('gameModal')));

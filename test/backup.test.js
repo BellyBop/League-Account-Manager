@@ -295,6 +295,38 @@ describe('backup: local and cloud backup / restore', () => {
         assert.equal(b.lastLpDelta.demoted, true);
       }
     );
+
+    await t.test('Loot travels in the backup and restores as it was', () => {
+      const loot = {
+        orangeEssence: 1250, mythicEssence: 10, keys: 3, keyFragments: 2, chests: 1,
+        eventTokens: 640, eventTokenName: 'Spirit Blossom Tokens', championShards: 4, skinShards: 0, fetchedAt: 1700,
+      };
+      store.saveAccounts([{ id: 'x', accountType: 'L', riotId: 'X#1', loot }]);
+      const [exported] = backup.buildBackupPayload(null).accounts;
+      assert.deepEqual(exported.loot, loot);
+      const [a] = backup.normalizeRestoredAccounts([exported]);
+      assert.deepEqual(a.loot, loot);
+    });
+
+    await t.test('a malformed Loot object restores as clean numbers only (untrusted input)', () => {
+      const [a] = backup.normalizeRestoredAccounts([{ loot: {
+        orangeEssence: '1250', mythicEssence: -4, keys: 2.5, keyFragments: Infinity, chests: { n: 1 },
+        eventTokens: 7, eventTokenName: 'x'.repeat(500), championShards: null, skinShards: 3, fetchedAt: 'yesterday', extra: '<img>',
+      } }]);
+      assert.deepEqual(a.loot, {
+        orangeEssence: null, mythicEssence: null, keys: null, keyFragments: null, chests: null,
+        eventTokens: 7, eventTokenName: 'x'.repeat(60), championShards: null, skinShards: 3, fetchedAt: null,
+      });
+      const [b] = backup.normalizeRestoredAccounts([{ loot: { eventTokens: 1, eventTokenName: 42 } }]);
+      assert.equal(b.loot.eventTokenName, null);
+      const [c] = backup.normalizeRestoredAccounts([{ loot: { eventTokens: 'x', eventTokenName: 'Old Tokens' } }]);
+      assert.equal(c.loot.eventTokenName, null, 'no token count, no token name');
+    });
+
+    await t.test('an Account without Loot, or with a non-object one, restores with no Loot', () => {
+      const out = backup.normalizeRestoredAccounts([{}, { loot: 'lots' }, { loot: [1, 2] }]);
+      for (const a of out) assert.equal('loot' in a, false);
+    });
   });
 
   test('snapshotBeforeRestore / undoLastRestore', async (t) => {

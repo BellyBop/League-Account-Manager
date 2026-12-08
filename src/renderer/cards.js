@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Account cards: builds one card per Account (head and actions, rank row,
-// Today strip, goal, last LP change, inventory, recent games, notes) plus
+// Today strip, goal, last LP change, inventory, Loot, recent games, notes) plus
 // drag-to-reorder and the notes drafts that survive a re-render.
 //
 // Interface: buildCard(account) -> element; captureNoteDrafts() /
@@ -17,6 +17,7 @@ import {
 import { copyAccountPassword, deleteAccount, refreshOne, signInAccount } from './accountActions.js';
 import { render } from './accountList.js';
 import { openCollectionModal } from './collection.js';
+import { buildLootBlock } from './loot.js';
 import { isTagFiltered, toggleTagFilter } from './filters.js';
 import { openGameModal } from './gameDetails.js';
 import { todayBadge } from './today.js';
@@ -252,6 +253,8 @@ export function buildCard(account) {
 
   const invBlock = buildInventoryBlock(account);
   if (invBlock) card.appendChild(invBlock);
+  const lootBlock = buildLootBlock(account);
+  if (lootBlock) card.appendChild(lootBlock);
 
   // ---- Notes (always available) ----
   card.appendChild(buildNotes(account));

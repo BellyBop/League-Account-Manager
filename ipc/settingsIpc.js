@@ -7,6 +7,7 @@ const { isKnownRegion } = require('../lib/regions');
 const { resetApiKeyExpiryNotifications } = require('../lib/notifications');
 const { applyLaunchOnStartup } = require('../lib/autoLaunch');
 const { applyAutoCheckSetting } = require('../lib/updater');
+const { cleanLootVisible } = require('../lib/loot');
 
 // The backup passphrase (shared by local and cloud backups, see
 // lib/backup.js) never needs to reach the renderer once set — only whether
@@ -63,6 +64,7 @@ function cleanIncomingSettings(settings) {
   }
   if (ACCENT_COLORS.includes(settings.accentColor)) clean.accentColor = settings.accentColor;
   if (THEMES.includes(settings.theme)) clean.theme = settings.theme;
+  if ('lootVisible' in settings) clean.lootVisible = cleanLootVisible(settings.lootVisible);
   if (Number.isFinite(settings.zoomLevel)) {
     // The renderer zooms in half steps (ZOOM_STEP 0.5) — snap to those, not
     // to whole numbers, or 1.5 would come back as 2 on the next launch.
