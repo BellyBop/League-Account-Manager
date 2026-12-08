@@ -13,6 +13,7 @@ import {
   updateBackupPassphraseUI, updateBackupStatusHints, setBackupPassphrase, updateCloudBackupUI,
   updateLocalFolderUI,
 } from './backup.js';
+import { syncLootChecklist } from './loot.js';
 
 // --- Appearance ---------------------------------------------------------------
 // Must match ACCENT_COLORS / THEMES in ipc/settingsIpc.js and the
@@ -95,6 +96,7 @@ export function openSettings() {
   el('fieldAutoUpdate').checked = settings.autoUpdateCheck !== false;
   el('fieldCloseToTray').checked = !!settings.closeToTray;
   syncAppearancePickers();
+  syncLootChecklist();
   el('fieldLocalIncludePasswords').checked = !!settings.localBackupIncludePasswords;
   el('fieldCloudBackupEnabled').checked = !!settings.cloudBackupEnabled;
   el('fieldCloudIncludePasswords').checked = !!settings.cloudBackupIncludePasswords;

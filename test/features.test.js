@@ -436,6 +436,25 @@ describe('features: CSV, playtime and settings edge cases', () => {
     assert.deepEqual(store.getAccounts()[0].playtimeToday, { date: '2026-03-05', seconds: 2460 });
   });
 
+  test('lootVisible: every Loot item except the shard counts by default, on a fresh install and on upgrade', () => {
+    const expected = ['orangeEssence', 'mythicEssence', 'keys', 'keyFragments', 'chests', 'eventTokens'];
+    wipe();
+    assert.deepEqual(store.getSettings().lootVisible, expected);
+    store.saveSettings({ theme: 'slate' }); // a settings.json from before Loot existed
+    assert.deepEqual(store.getSettings().lootVisible, expected);
+    assert.deepEqual(invoke(ch.SETTINGS_GET).lootVisible, expected);
+  });
+
+  test('lootVisible is saved as known, unique Loot keys only', () => {
+    wipe();
+    invoke(ch.SETTINGS_SAVE, { lootVisible: ['keys', 'keys', '<img>', 7, 'skinShards'] });
+    assert.deepEqual(store.getSettings().lootVisible, ['keys', 'skinShards']);
+    invoke(ch.SETTINGS_SAVE, { lootVisible: [] });
+    assert.deepEqual(store.getSettings().lootVisible, [], 'nothing ticked is a real choice');
+    invoke(ch.SETTINGS_SAVE, { lootVisible: 'keys' });
+    assert.deepEqual(store.getSettings().lootVisible, []);
+  });
+
   // --- Settings payload parity -------------------------------------------------------
 
   test('every key the renderer sends through saveSettings is accepted by settings:save', () => {
@@ -457,7 +476,7 @@ describe('features: CSV, playtime and settings edge cases', () => {
     const sample = {
       compactView: true, zoomLevel: 1.5, cloudBackupEnabled: true, localBackupIncludePasswords: true,
       cloudBackupIncludePasswords: true, defaultRegion: 'euw', launchOnStartup: true, autoUpdateCheck: false,
-      closeToTray: true, apiKey: 'RGAPI-new', accentColor: 'green', theme: 'slate',
+      closeToTray: true, apiKey: 'RGAPI-new', accentColor: 'green', theme: 'slate', lootVisible: ['keys', 'chests'],
     };
     for (const k of keys) {
       assert.ok(Object.prototype.hasOwnProperty.call(sample, k), `renderer sends "${k}" — add it to this test`);

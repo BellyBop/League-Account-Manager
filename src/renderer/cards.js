@@ -17,6 +17,7 @@ import {
 import { copyAccountPassword, deleteAccount, refreshOne, signInAccount } from './accountActions.js';
 import { render } from './accountList.js';
 import { openCollectionModal } from './collection.js';
+import { buildLootBlock } from './loot.js';
 import { isTagFiltered, toggleTagFilter } from './filters.js';
 import { openGameModal } from './gameDetails.js';
 import { todayBadge } from './today.js';
@@ -252,6 +253,8 @@ export function buildCard(account) {
 
   const invBlock = buildInventoryBlock(account);
   if (invBlock) card.appendChild(invBlock);
+  const lootBlock = buildLootBlock(account);
+  if (lootBlock) card.appendChild(lootBlock);
 
   // ---- Notes (always available) ----
   card.appendChild(buildNotes(account));

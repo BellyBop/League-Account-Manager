@@ -13,6 +13,7 @@ import {
 } from './shared.js';
 import { render } from './accountList.js';
 import { standingKey, sameInventory, jumpToCard } from './cards.js';
+import { sameLoot } from './loot.js';
 import { updateLivePanel } from './liveGame.js';
 import { schedulePostGameRefresh } from './refreshSchedule.js';
 import { trayTodayText } from './today.js';
@@ -68,6 +69,15 @@ async function runSignedInAccountRefresh(forceInventory) {
       // Skip the re-render if someone's mid-edit in a notes box (a full render
       // rebuilds every card and would drop their unsaved text) — the new
       // numbers land on the next render regardless.
+      if (!(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) render();
+    }
+  }
+
+  // Loot — same mirroring as inventory (stored as account.loot).
+  if (signedInAccountStatus.loot && signedInAccountStatus.matchedAccountId) {
+    const matched = accounts.find((a) => a.id === signedInAccountStatus.matchedAccountId);
+    if (matched && !sameLoot(matched.loot, signedInAccountStatus.loot)) {
+      matched.loot = signedInAccountStatus.loot;
       if (!(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) render();
     }
   }
