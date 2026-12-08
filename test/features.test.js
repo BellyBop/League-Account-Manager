@@ -26,7 +26,7 @@ describe('features: CSV export, playtime, tray status', () => {
   stubModule(fromRoot('lib/riotClient.js'), { readInstallManifest: () => null, localApiRequest: async () => { throw new Error('offline'); } });
   stubModule(fromRoot('lib/leagueClient/index.js'), { getCurrentSummoner: async () => ({ signedIn: false }), signOut: async () => ({ ok: true }) });
   let pageImpl = async () => ({ matches: [], requestedCount: 0 });
-  stubModule(fromRoot('lib/riotApi.js'), {
+  stubModule(fromRoot('lib/riotApi/index.js'), {
     REGIONS: require('../lib/regions').REGIONS,
     fetchMatchPage: (opts) => pageImpl(opts),
   });
@@ -205,7 +205,7 @@ describe('features: CSV, playtime and settings edge cases', () => {
   const pageCalls = [];
   let pageImpl = async () => ({ matches: [], requestedCount: 0 });
   let accountDataImpl = async () => { throw new Error('not stubbed'); };
-  stubModule(fromRoot('lib/riotApi.js'), {
+  stubModule(fromRoot('lib/riotApi/index.js'), {
     REGIONS: require('../lib/regions').REGIONS,
     fetchMatchPage: (opts) => { pageCalls.push({ start: opts.start, count: opts.count }); return pageImpl(opts); },
     fetchAccountData: (opts) => accountDataImpl(opts),

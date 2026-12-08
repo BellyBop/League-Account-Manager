@@ -122,7 +122,7 @@ export function friendlyError(code) {
     default:
       // A malformed cached puuid causes this (Riot 400s "Exception decrypting
       // <puuid>" on every by-puuid call) — the app already re-resolves and
-      // retries once automatically (see fetchAccountData in lib/riotApi.js), so this
+      // retries once automatically (see fetchAccountData in lib/riotApi/accountData.js), so this
       // only ever reaches the UI if that retry also failed.
       if (code && /exception decrypting/i.test(code)) {
         return 'Riot API hiccup resolving this account — wait a moment and refresh again.';

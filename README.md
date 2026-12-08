@@ -174,8 +174,13 @@ data automatically; use **↻** to refresh.
 - `lib/` — domain logic: storage, rank math, match history, goals, notifications,
   mastery, backups, tags, CSV export, tray, auto-update, the live game view, and the
   local League Client (LCU) / Riot Client integration (collections, honor, penalties)
-  - `lib/riotApi.js` — all outbound Riot API calls and region routing; the API key
-    never leaves the main process
+  - `lib/riotApi/` — all outbound Riot API calls; the API key never leaves the main
+    process: `http.js` (`riotGet` and response parsing, the only way out to the API,
+    and the key check), `dataDragon.js` (static data and icon URLs), `accountData.js`
+    (everything a card shows for one account), `matches.js` (match details and
+    paging, game details and timelines), `liveGameLookups.js` (active game and
+    per-player ranks for the live game panel) and `mastery.js` (the champion mastery
+    widget), behind `index.js`
   - `lib/leagueClient/` — the local League Client (LCU): `connection.js` (lockfile and
     the HTTP helpers every other part goes through), `inventory.js` (wallet and
     collection), `standing.js` (honor and penalties), `gameflow.js` (game flow and

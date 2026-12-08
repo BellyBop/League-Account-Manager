@@ -11,7 +11,7 @@ describe('live game', () => {
   freshWorld();
 
   // Live game lookup (lib/liveGame.js) with injected fakes, plus the parts of
-  // lib/riotApi.js it and the graph tabs rely on: summarizeTimeline and runes in
+  // lib/riotApi it and the graph tabs rely on: summarizeTimeline and runes in
   // summarizeMatch. No network.
 
   const test = require('node:test');

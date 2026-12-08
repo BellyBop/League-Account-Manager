@@ -29,7 +29,7 @@ describe('live game IPC', () => {
     getCurrentSummoner: async () => ({ signedIn: false }),
   });
   const sent = { active: [], resolved: [] };
-  stubModule(fromRoot('lib/riotApi.js'), {
+  stubModule(fromRoot('lib/riotApi/index.js'), {
     fetchActiveGame: async ({ puuid, region }) => {
       sent.active.push([puuid, region]);
       if (!String(puuid).startsWith('api-')) throw new Error(`Exception decrypting ${puuid}`);
@@ -134,7 +134,7 @@ describe('live game IPC: end to end with a fake League Client and Riot API', () 
   // edges faked:
   //   fake League Client (lib/riotClient.js stub)  ->  REAL lib/leagueClient/
   //   getLiveGameContext  ->  REAL ipc/liveGameIpc.js  ->  REAL lib/liveGame.js
-  //   ->  strict Riot fake (lib/riotApi.js stub).
+  //   ->  strict Riot fake (lib/riotApi stub).
   //
   // The Riot fake behaves like the real API: it rejects any puuid that isn't an
   // API puuid ("api-...") with "Exception decrypting", the way Riot rejected
@@ -213,7 +213,7 @@ describe('live game IPC: end to end with a fake League Client and Riot API', () 
       [22, { key: 'Ashe', name: 'Ashe' }], [157, { key: 'Yasuo', name: 'Yasuo' }], [238, { key: 'Zed', name: 'Zed' }],
     ]),
   };
-  stubModule(fromRoot('lib/riotApi.js'), {
+  stubModule(fromRoot('lib/riotApi/index.js'), {
     fetchActiveGame: async (args) => {
       riotCalls.push(['active', args]);
       if (spectator.gate) await spectator.gate;
@@ -635,7 +635,7 @@ describe('live game IPC: end to end with a fake League Client and Riot API', () 
   });
 
   // Holds fetchActiveGame open until `gate` resolves (for race tests).
-  // (The IPC module destructured lib/riotApi.js at require time, so the gate lives in the stub.)
+  // (The IPC module destructured lib/riotApi at require time, so the gate lives in the stub.)
   function riot_gate(gate) {
     spectator.gate = gate;
     return { restore: () => { spectator.gate = null; } };

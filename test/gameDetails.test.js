@@ -1,6 +1,6 @@
 'use strict';
 
-// Game details popup, main-process side: lib/riotApi.js summarizeMatch /
+// Game details popup, main-process side: lib/riotApi/matches.js summarizeMatch /
 // fetchMatchSummary and the riot:matchDetails handler. Fake fetch, no network.
 
 const test = require('node:test');

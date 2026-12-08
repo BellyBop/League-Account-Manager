@@ -20,7 +20,7 @@ describe('today matches', () => {
   // so the stub has to be in place first. `pageImpl` is swapped per test.
   let pageImpl = async () => { throw new Error('fetchMatchPage not stubbed for this test'); };
   const pageCalls = [];
-  stubModule(fromRoot('lib/riotApi.js'), {
+  stubModule(fromRoot('lib/riotApi/index.js'), {
     fetchMatchPage: (opts) => {
       pageCalls.push({ start: opts.start, count: opts.count, puuid: opts.puuid, region: opts.region });
       return pageImpl(opts);
@@ -455,7 +455,7 @@ describe('today matches: catch-up edge cases', () => {
 
   let pageImpl = async () => { throw new Error('fetchMatchPage not stubbed for this test'); };
   const pageCalls = [];
-  stubModule(fromRoot('lib/riotApi.js'), {
+  stubModule(fromRoot('lib/riotApi/index.js'), {
     fetchMatchPage: (opts) => {
       pageCalls.push({ start: opts.start, count: opts.count });
       return pageImpl(opts);
@@ -655,7 +655,7 @@ describe('today matches: partly loaded pages', () => {
 
   let pageImpl = async () => { throw new Error('fetchMatchPage not stubbed for this test'); };
   const pageCalls = [];
-  stubModule(fromRoot('lib/riotApi.js'), {
+  stubModule(fromRoot('lib/riotApi/index.js'), {
     fetchMatchPage: (opts) => {
       pageCalls.push({ start: opts.start, count: opts.count });
       return pageImpl(opts);
@@ -684,7 +684,7 @@ describe('today matches: partly loaded pages', () => {
 
   // Serves a newest-first history page by page; ids in `fail` (a Set, or a
   // function of the call number) are dropped from the details but still count
-  // toward requestedCount, exactly like lib/riotApi.js getMatchDetails/fetchMatchPage.
+  // toward requestedCount, exactly like lib/riotApi/matches.js getMatchDetails/fetchMatchPage.
   function history(list, fail) {
     let call = 0;
     return async ({ start, count }) => {

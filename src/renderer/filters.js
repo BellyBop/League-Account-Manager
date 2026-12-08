@@ -19,7 +19,7 @@ let filterTagMode = 'any';
 export function setSearchText(value) { searchText = value; }
 
 // The queues the filter panel and rank sorts cover — keys match the rank
-// fields on account.cache (see lib/riotApi.js's fetchAccountData).
+// fields on account.cache (see fetchAccountData in lib/riotApi/accountData.js).
 const RANK_QUEUES = [
   { key: 'solo', label: 'Solo/Duo' },
   { key: 'flex', label: 'Flex' },

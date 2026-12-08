@@ -10,7 +10,7 @@ const { freshWorld } = require('./helpers/stubs');
 describe('Riot API', () => {
   freshWorld();
 
-  // lib/riotApi.js with a fake global fetch — no network. Routes are matched by URL
+  // lib/riotApi with a fake global fetch — no network. Routes are matched by URL
   // substring; every request is recorded for assertions.
 
   const test = require('node:test');
@@ -330,7 +330,7 @@ describe('Riot API', () => {
     });
   });
 
-  // lib/riotApi.js reads the global fetch at call time, and every section of
+  // lib/riotApi reads the global fetch at call time, and every section of
   // this file installs its own fake, so put this one back before each test.
   const sectionFetch = global.fetch;
   test.beforeEach(() => { global.fetch = sectionFetch; });
@@ -339,7 +339,7 @@ describe('Riot API', () => {
 describe('Riot API: request hygiene and league-v4 fallback', () => {
   freshWorld();
 
-  // Second QA pass: lib/riotApi.js request hygiene (M5 timeouts / 429 retries) and the
+  // Second QA pass: lib/riotApi request hygiene (M5 timeouts / 429 retries) and the
   // H3 league-v4 fallback rules. Fake global fetch, no network.
 
   const test = require('node:test');
@@ -406,7 +406,8 @@ describe('Riot API: request hygiene and league-v4 fallback', () => {
     async () => {
       routes = baseRoutes();
       // Bust the module's one-day version cache by asking for the catalog
-      // through a fresh copy of lib/riotApi.js.
+      // through a fresh copy of lib/riotApi (the cache lives in dataDragon.js).
+      delete require.cache[require.resolve('../lib/riotApi/dataDragon')];
       delete require.cache[require.resolve('../lib/riotApi')];
       const fresh = require('../lib/riotApi');
       routes.push(['/data/en_US/champion.json', jsonRes(200, { data: {} })]);
@@ -514,7 +515,7 @@ describe('Riot API: request hygiene and league-v4 fallback', () => {
     assert.equal(calls, 2);
   });
 
-  // lib/riotApi.js reads the global fetch at call time, and every section of
+  // lib/riotApi reads the global fetch at call time, and every section of
   // this file installs its own fake, so put this one back before each test.
   const sectionFetch = global.fetch;
   test.beforeEach(() => { global.fetch = sectionFetch; });
@@ -523,7 +524,7 @@ describe('Riot API: request hygiene and league-v4 fallback', () => {
 describe('Riot API: live-game / game-details calls and match ID validation', () => {
   freshWorld();
 
-  // QA6: lib/riotApi.js live-game and game-details calls against a fetch fake that
+  // QA6: lib/riotApi live-game and game-details calls against a fetch fake that
   // behaves like Riot's API (rejects non-API puuids with "Exception
   // decrypting", 404s a player not in game, wants X-Riot-Token), plus the
   // riot:matchDetails / riot:matchTimeline handlers' input validation.
@@ -772,7 +773,7 @@ describe('Riot API: live-game / game-details calls and match ID validation', () 
       }
     });
 
-  // lib/riotApi.js reads the global fetch at call time, and every section of
+  // lib/riotApi reads the global fetch at call time, and every section of
   // this file installs its own fake, so put this one back before each test.
   const sectionFetch = global.fetch;
   test.beforeEach(() => { global.fetch = sectionFetch; });
