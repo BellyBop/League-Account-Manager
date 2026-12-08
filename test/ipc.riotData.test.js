@@ -778,5 +778,17 @@ describe('riot-data IPC: dated sessionLP and leagueClient:status edge cases', ()
       await invoke(ch.LEAGUE_CLIENT_STATUS);
       assert.equal(store.getAccounts()[0].loot.keys, 5);
     });
+
+    await t.test('a re-read with the same counts still moves the stored age on; the same read again writes nothing', async (t) => {
+      reset(t);
+      seed([{ cache: { puuid: 'p1' }, loot: { ...loot(3), fetchedAt: NOW - HOUR } }]);
+      lcuFake.next = status('p1', inv(loot(3)));
+      const res = await invoke(ch.LEAGUE_CLIENT_STATUS);
+      assert.equal(store.getAccounts()[0].loot.fetchedAt, NOW);
+      assert.equal(res.loot.fetchedAt, NOW);
+      const mtime = fs.statSync(store.accountsPath()).mtimeMs;
+      await invoke(ch.LEAGUE_CLIENT_STATUS); // the client's cached read: same fetchedAt
+      assert.equal(fs.statSync(store.accountsPath()).mtimeMs, mtime);
+    });
   });
 });

@@ -319,6 +319,8 @@ describe('backup: local and cloud backup / restore', () => {
       });
       const [b] = backup.normalizeRestoredAccounts([{ loot: { eventTokens: 1, eventTokenName: 42 } }]);
       assert.equal(b.loot.eventTokenName, null);
+      const [c] = backup.normalizeRestoredAccounts([{ loot: { eventTokens: 'x', eventTokenName: 'Old Tokens' } }]);
+      assert.equal(c.loot.eventTokenName, null, 'no token count, no token name');
     });
 
     await t.test('an Account without Loot, or with a non-object one, restores with no Loot', () => {

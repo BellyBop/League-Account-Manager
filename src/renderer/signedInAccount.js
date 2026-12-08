@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // Signed-in Account widget: who is signed in to the League Client on this
-// PC, polled every 15s. Mirrors that client's inventory, standing and LP
-// changes onto the matching card, feeds the tray, and signs out.
+// PC, polled every 15s. Mirrors that client's inventory, Loot, standing and
+// LP changes onto the matching card, feeds the tray, and signs out.
 //
 // Interface: startSignedInAccountPolling(), setupSignedInAccountWidget(),
 // refreshSignedInAccount(forceInventory), renderSignedInAccount().
@@ -73,11 +73,13 @@ async function runSignedInAccountRefresh(forceInventory) {
     }
   }
 
-  // Loot — same mirroring as inventory (stored as account.loot).
-  if (signedInAccountStatus.loot && signedInAccountStatus.matchedAccountId) {
+  // Loot — same mirroring as inventory (stored as account.loot), but a newer
+  // read with the same counts is taken too, so the card's age stays current.
+  const freshLoot = signedInAccountStatus.loot;
+  if (freshLoot && signedInAccountStatus.matchedAccountId) {
     const matched = accounts.find((a) => a.id === signedInAccountStatus.matchedAccountId);
-    if (matched && !sameLoot(matched.loot, signedInAccountStatus.loot)) {
-      matched.loot = signedInAccountStatus.loot;
+    if (matched && !(sameLoot(matched.loot, freshLoot) && matched.loot.fetchedAt === freshLoot.fetchedAt)) {
+      matched.loot = freshLoot;
       if (!(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) render();
     }
   }

@@ -507,6 +507,15 @@ body {
   background: transparent;
   border-style: dashed;
 }
+/* Loot sits under BE/RP and reads as secondary: smaller, flatter chips. */
+.loot-row { gap: 6px; margin-top: -4px; }
+.loot-row .inv-item {
+  padding: 3px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-dim);
+  background: transparent;
+}
 
 /* ---------- Last 5 games ---------- */
 .games-block .section-title {

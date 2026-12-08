@@ -172,8 +172,10 @@ data automatically; use **↻** to refresh.
 - `ipc/` — one file per IPC domain (settings, accounts, Riot data, mastery, backup,
   cloud backup, League Client, live game, tray, updates), each exposing a `registerXIpc()`
 - `lib/` — domain logic: storage, rank math, match history, goals, notifications,
-  mastery, backups, tags, CSV export, tray, auto-update, the live game view, and the
-  local League Client (LCU) / Riot Client integration (collections, honor, penalties)
+  mastery, backups, tags, CSV export, tray, auto-update, the live game view, Loot
+  (`loot.js`: the stored shape, its restore sanitiser and the `lootVisible` default),
+  and the local League Client (LCU) / Riot Client integration (collections, Loot,
+  honor, penalties)
   - `lib/riotApi/` — all outbound Riot API calls; the API key never leaves the main
     process: `http.js` (`riotGet` and response parsing, the only way out to the API,
     and the key check), `dataDragon.js` (static data and icon URLs), `accountData.js`
@@ -183,7 +185,7 @@ data automatically; use **↻** to refresh.
     widget), behind `index.js`
   - `lib/leagueClient/` — the local League Client (LCU): `connection.js` (lockfile and
     the LCU HTTP helpers every other part goes through), `inventory.js` (wallet and
-    collection), `standing.js` (honor and penalties), `gameflow.js` (game flow and
+    collection), `loot.js` (Loot, read in the same pass as the wallet), `standing.js` (honor and penalties), `gameflow.js` (game flow and
     per-game LP capture), `signedInPoll.js` (the regular poll of the Signed-in Account) and `liveGameContext.js`
     (read-only champ select for the live game panel), behind `index.js`
 - `preload.js` — the sandboxed bridge between the UI and the main process
@@ -200,6 +202,7 @@ data automatically; use **↻** to refresh.
     - `accountList.js` — draws the Account list in filter and sort order, and the
       roster distribution
     - `cards.js` — one card per Account, drag-to-reorder, notes drafts
+    - `loot.js` — the Loot row on each card and its checklist in Settings
     - `accountActions.js` — refresh, sign in, copy password, delete with Undo
     - `accountModal.js` — the add/edit account modal and its tag editor
     - `modals.js` — what every modal shares: close routing and focus handling

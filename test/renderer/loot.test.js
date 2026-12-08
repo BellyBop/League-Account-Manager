@@ -66,6 +66,11 @@ test('fresh Loot from the signed-in poll lands on the matched card without a rel
   assert.equal(R.run('accounts[0].loot.keys'), 4);
   const row = R.run('cardsEl').querySelectorAll('.loot-row')[0];
   assert.match(row.children[0].innerHTML, /Keys<\/span>4/);
+
+  // A later read with the same counts still moves the age on.
+  status = { ...status, loot: loot({ keys: 4, fetchedAt: Date.now() }) };
+  await R.run('refreshSignedInAccount(false)');
+  assert.match(R.run('cardsEl').querySelectorAll('.loot-row')[0].title, /updated 0m ago/);
 });
 
 test('the Loot checklist in Settings', async (t) => {

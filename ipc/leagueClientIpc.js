@@ -161,9 +161,11 @@ function registerLeagueClientIpc() {
 
     // Loot rides on the client's inventory read but is stored on its own
     // (account.loot), so it can travel in backups while the inventory doesn't.
-    // A read without Loot (failed) keeps whatever was stored.
+    // A read without Loot (failed) keeps whatever was stored. Every new read is
+    // saved, even with the same counts, so the card's age says how old the
+    // data is; the client's cached read (same fetchedAt) writes nothing.
     const freshLoot = (summoner.inventory && summoner.inventory.loot) || null;
-    const lootChanged = Boolean(matched && freshLoot && !sameLoot(matched.loot, freshLoot));
+    const lootChanged = Boolean(matched && freshLoot && !(sameLoot(matched.loot, freshLoot) && matched.loot.fetchedAt === freshLoot.fetchedAt));
     const loot = freshLoot || (matched && matched.loot) || null;
 
     // Persist inventory + any just-happened per-game LP change onto the matched

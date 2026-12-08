@@ -2,9 +2,9 @@
 // Client while an Account is signed in, kept as account.loot and shown in a row
 // beside BE/RP. settings.lootVisible picks which items show, for every card.
 //
-// Interface: buildLootBlock(account) for the card, sameLoot(a, b) for the
-// signed-in mirror; setupLootChecklist() once
-// at start-up and syncLootChecklist() when Settings opens.
+// Interface: buildLootBlock(account) for the card; sameLoot(a, b) for the
+// signed-in mirror; setupLootChecklist() once at start-up and
+// syncLootChecklist() when Settings opens.
 
 import { el, settings, setSettings, escapeHtml, timeAgo } from './shared.js';
 import { render } from './accountList.js';

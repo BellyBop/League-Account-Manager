@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // Account cards: builds one card per Account (head and actions, rank row,
-// Today strip, goal, last LP change, inventory, recent games, notes) plus
+// Today strip, goal, last LP change, inventory, Loot, recent games, notes) plus
 // drag-to-reorder and the notes drafts that survive a re-render.
 //
 // Interface: buildCard(account) -> element; captureNoteDrafts() /
