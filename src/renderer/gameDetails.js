@@ -2,7 +2,8 @@
 // Game details popup: the scoreboard and Gold / XP lead graphs for one past
 // game, opened from a card's recent-games strip.
 // Interface: openGameModal(account, game), setGameView(view) for the tabs,
-// closeGameModal(). Also exports POSITION_NAMES for the live game panel.
+// closeGameModal(), setupGameTabs() once at start-up. Also exports
+// POSITION_NAMES for the live game panel.
 // ---------------------------------------------------------------------------
 
 import { el, friendlyError, queueName, timeAgo, node, icon, formatClock } from './shared.js';
@@ -414,4 +415,20 @@ export function closeGameModal() {
   gameModalRequest += 1;
   gameView = null;
   el('gameModal').classList.add('hidden');
+}
+
+// Scoreboard / Gold / XP tabs: click, or arrow keys between them.
+export function setupGameTabs() {
+  const gameTabs = [...document.querySelectorAll('.game-tab')];
+  for (const tab of gameTabs) {
+    tab.addEventListener('click', () => setGameView(tab.dataset.view));
+    tab.addEventListener('keydown', (e) => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      e.preventDefault();
+      const i = gameTabs.indexOf(tab);
+      const next = gameTabs[(i + (e.key === 'ArrowRight' ? 1 : gameTabs.length - 1)) % gameTabs.length];
+      next.focus();
+      setGameView(next.dataset.view);
+    });
+  }
 }

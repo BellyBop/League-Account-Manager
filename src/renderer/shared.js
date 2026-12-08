@@ -63,8 +63,9 @@ export function setSortBy(value) { sortBy = value; }
 export function setSignedInAccountStatus(value) { signedInAccountStatus = value; }
 export function setAppVersion(value) { appVersion = value; }
 
-// Functions the entry module owns that feature modules call: openAccountModal
-// (a card's Edit button), and renderSignedInAccount / refreshSignedInAccount (the
+// Functions feature modules call that would otherwise close an import cycle:
+// openAccountModal (accountModal.js; a card's Edit button), and
+// renderSignedInAccount / refreshSignedInAccount (signedInAccount.js; the
 // Signed-in Account widget, redrawn with the list and after a refresh). The
 // entry fills this in when it loads, so no feature module imports the entry.
 export const entryActions = {};

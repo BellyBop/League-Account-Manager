@@ -188,12 +188,12 @@ data automatically; use **↻** to refresh.
     (read-only champ select for the live game panel), behind `index.js`
 - `preload.js` — the sandboxed bridge between the UI and the main process
 - `src/` — the UI (`index.html`, `styles.css`), as native ES modules with no bundler
-  - `src/renderer.js` — the entry module (`<script type="module">`): init, event
-    wiring, the account modal (with the focus and close handling every modal shares)
-    and the Signed-in Account widget
+  - `src/renderer.js` — the entry module (`<script type="module">`): init and event
+    wiring
   - `src/renderer/*.js` — one module per feature. No feature module imports the entry;
-    the few entry functions features call (open the account modal, redraw or refresh
-    the Signed-in Account widget) are handed over in `entryActions` in `shared.js`
+    the few functions features call back into (open the account modal, redraw or
+    refresh the Signed-in Account widget) are handed over by the entry in
+    `entryActions` in `shared.js`
     - `shared.js` — shared state (the Accounts, settings, Regions, the sort, the
       Signed-in Account status, the API key state), each changed through its setter,
       plus leaf helpers and the readable error messages
@@ -201,16 +201,23 @@ data automatically; use **↻** to refresh.
       roster distribution
     - `cards.js` — one card per Account, drag-to-reorder, notes drafts
     - `accountActions.js` — refresh, sign in, copy password, delete with Undo
+    - `accountModal.js` — the add/edit account modal and its tag editor
+    - `modals.js` — what every modal shares: close routing and focus handling
+    - `signedInAccount.js` — the Signed-in Account widget: the League Client poll,
+      mirroring its data onto the matching card, the tray status, sign out
+    - `refreshSchedule.js` — the post-game refresh of one card and the midnight
+      refresh of every card
     - `today.js` — the Today strip on each card
     - `filters.js` — search, type, rank and tag filters
     - `find.js` — find a champion or skin across Accounts
     - `collection.js` — the champion catalog and the owned-collection modal
     - `mastery.js` — the mastery widget
-    - `gameDetails.js` — the game details popup
+    - `gameDetails.js` — the game details popup and its tabs
     - `liveGame.js` — the live game panel
     - `settings.js` — the Settings modal, Appearance, compact view and zoom
     - `backup.js` — backup export and restore, cloud backup, the backup passphrase,
       CSV export
+    - `updateBanner.js` — the auto-update banner and "check for updates"
 - `test/` — `node:test` suite (`npm test`); no network, and never touches your real data
   - `test/*.test.js` — main-process tests (IPC handlers against a temp data folder, `lib/`)
   - `test/renderer/` — UI tests, which load the renderer modules into a `vm` with a fake
