@@ -57,6 +57,12 @@ module.exports = {
   LEAGUE_CLIENT_STATUS: 'leagueClient:status',
   LIVE_GAME: 'live:game',
 
+  // Daily Records for the Stats tab and Rank history (ipc/statsIpc.js).
+  STATS_GET: 'stats:get',
+  STATS_GET_FILL_PROGRESS: 'stats:getFillProgress',
+  // Main → renderer: the history fill's progress (lib/historyFill.js).
+  STATS_FILL_PROGRESS: 'stats:fillProgress',
+
   APP_GET_VERSION: 'app:getVersion',
 
   // Renderer → main: what the tray icon's menu/tooltip should show.

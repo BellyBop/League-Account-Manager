@@ -7,6 +7,7 @@ const { isKnownRegion } = require('../lib/regions');
 const { resetApiKeyExpiryNotifications } = require('../lib/notifications');
 const { applyLaunchOnStartup } = require('../lib/autoLaunch');
 const { applyAutoCheckSetting } = require('../lib/updater');
+const { getHistoryFill } = require('../lib/historyFill');
 const { cleanLootVisible } = require('../lib/loot');
 
 // The backup passphrase (shared by local and cloud backups, see
@@ -83,10 +84,12 @@ function registerSettingsIpc() {
     const incoming = cleanIncomingSettings(settings);
     const current = getSettings();
     const merged = { ...current, ...incoming };
+    let resumeFill = false;
     // Track when the key was pasted so we can warn before it expires (~24h).
     if (incoming.apiKey !== undefined && incoming.apiKey !== current.apiKey) {
       merged.apiKeySavedAt = Date.now();
       resetApiKeyExpiryNotifications();
+      resumeFill = true;
     }
     if (incoming.launchOnStartup !== undefined && incoming.launchOnStartup !== current.launchOnStartup) {
       applyLaunchOnStartup(incoming.launchOnStartup);
@@ -95,6 +98,8 @@ function registerSettingsIpc() {
     if (incoming.autoUpdateCheck !== undefined && incoming.autoUpdateCheck !== current.autoUpdateCheck) {
       applyAutoCheckSetting(); // reads the setting we just saved
     }
+    // A history fill paused on the old (expired) key carries on with this one.
+    if (resumeFill) getHistoryFill().resume();
     return sanitizeSettingsForRenderer(merged);
   });
 }

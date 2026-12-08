@@ -5,7 +5,9 @@ const channels = require('../ipcChannels');
 const { fetchAccountData, fetchMatchSummary, fetchMatchTimeline, REGIONS, validateApiKey, getChampionCatalog } = require('../lib/riotApi');
 const { getSettings, saveSettings, getAccounts, updateStoredAccount } = require('../lib/store');
 const { loadMatchCache, saveMatchCache } = require('../lib/matchCache');
-const { ensureTodayMatches, todayWinLoss, todayPlaytimeSeconds } = require('../lib/todayMatches');
+const { ensureTodayMatches, todayWinLoss, todayPlaytimeSeconds, todayGames } = require('../lib/todayMatches');
+const { buildDayRecord, writeDayRecord } = require('../lib/dailyRecords');
+const { getHistoryFill } = require('../lib/historyFill');
 const { todayKey } = require('../lib/rank');
 const { computeGoalProgress } = require('../lib/goals');
 const { computeNetLpToday } = require('../lib/lpLog');
@@ -27,7 +29,18 @@ async function withMatchAccount({ id, matchId } = {}, fetchIt) {
 }
 
 function registerRiotDataIpc() {
-  ipcMain.handle(channels.RIOT_FETCH, async (_e, { id } = {}) => {
+  // The history fill steps aside while a refresh the user asked for runs.
+  ipcMain.handle(channels.RIOT_FETCH, async (_e, args) => {
+    const fill = getHistoryFill();
+    fill.refreshStarted();
+    try {
+      return await refreshAccount(args);
+    } finally {
+      fill.refreshFinished();
+    }
+  });
+
+  async function refreshAccount({ id } = {}) {
     const settings = getSettings();
     const account = getAccounts().find((a) => a.id === id);
     if (!account) return { ok: false, error: 'NOT_FOUND' };
@@ -88,12 +101,21 @@ function registerRiotDataIpc() {
       });
       saveMatchCache({ ...loadMatchCache(), ...matchCache });
       if (!stored) return { ok: false, error: 'NOT_FOUND' }; // deleted while we were fetching
+      // Today's Daily Record, overwritten on every successful refresh so the
+      // day's last refresh is what's kept: every Queue from today's scan, and
+      // the end-of-day rank from this refresh's league entries.
+      const dailyRecord = buildDayRecord({ games: todayGames(todayMatches), solo: data.solo, flex: data.flex, fivesQueueIds });
+      writeDayRecord(id, sessionLP.date, dailyRecord);
       // New games or a new rank can change what the card says about Decay.
-      return { ok: true, data, sessionLP, goalProgress, playtimeToday, netLpToday: stored.netLpToday, fivesQueueIds, decayState: decayState(stored, Date.now()) };
+      return {
+        ok: true, data, sessionLP, goalProgress, playtimeToday, netLpToday: stored.netLpToday, fivesQueueIds,
+        decayState: decayState(stored, Date.now()),
+        dailyRecord: { day: sessionLP.date, record: dailyRecord },
+      };
     } catch (err) {
       return { ok: false, error: err.message || String(err) };
     }
-  });
+  }
 
   // Full details of one game from an account's "Last 5 games", for the popup.
   ipcMain.handle(channels.RIOT_MATCH_DETAILS, (_e, args) =>

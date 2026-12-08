@@ -377,7 +377,7 @@ describe('features: CSV, playtime and settings edge cases', () => {
     };
     pageCalls.length = 0;
     let s = await ensureTodayMatches(acc, { puuid: 'p', games: all.slice(0, 5) }, 'k', {}, []);
-    assert.equal(s.v, 4);
+    assert.equal(s.v, 5);
     assert.ok(pageCalls.length >= 1, 'the migration pays one rescan');
     assert.equal(todayPlaytimeSeconds(s), 9 * 1200);
     pageCalls.length = 0;

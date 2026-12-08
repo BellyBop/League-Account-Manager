@@ -16,13 +16,16 @@ const { initAutoUpdater } = require('./lib/updater');
 const { createTray, hasTray } = require('./lib/tray');
 const { registerTrayIpc } = require('./ipc/trayIpc');
 const { registerLiveGameIpc } = require('./ipc/liveGameIpc');
+const { registerStatsIpc } = require('./ipc/statsIpc');
 
 const { checkApiKeyExpiry, checkDecayNotifications } = require('./lib/notifications');
 const { refreshMasteryIfStale } = require('./lib/mastery');
 const { runAutoBackupIfDue } = require('./lib/backup');
 const { runCloudBackupIfDue } = require('./lib/cloudBackup');
 const { HOUR } = require('./lib/constants');
-const { getSettings, setAccountsRecoveryHandler } = require('./lib/store');
+const { getSettings, getAccounts, setAccountsRecoveryHandler } = require('./lib/store');
+const { pruneDeletedAccounts } = require('./lib/dailyRecords');
+const { getHistoryFill } = require('./lib/historyFill');
 const { applyLaunchOnStartup } = require('./lib/autoLaunch');
 
 // Only one instance should ever be running. Without this, launching the app
@@ -131,6 +134,7 @@ registerLeagueClientIpc();
 registerUpdateIpc();
 registerTrayIpc();
 registerLiveGameIpc();
+registerStatsIpc();
 
 app.whenReady().then(() => {
   // The menu bar's already hidden, but Electron's default menu still
@@ -155,6 +159,17 @@ app.whenReady().then(() => {
   // if the user removed it some other way (e.g. Windows' Task Manager >
   // Startup apps) without touching our Settings screen.
   applyLaunchOnStartup(getSettings().launchOnStartup);
+
+  // A deleted Account's Daily Records are kept until now: the delete's Undo
+  // lives in memory only, so after a restart it can't come back.
+  try {
+    pruneDeletedAccounts(getAccounts().map((a) => a.id));
+  } catch (e) {
+    console.error('Daily Record prune skipped:', e && e.message ? e.message : e);
+  }
+
+  // Past days' games, wins, losses and playtime, filled in the background.
+  getHistoryFill().run();
 
   initAutoUpdater();
   refreshMasteryIfStale(false);

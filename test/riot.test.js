@@ -261,6 +261,14 @@ describe('Riot API', () => {
       assert.equal(page.requestedCount, 1);
     });
 
+    await t.test('an optional time window (epoch seconds) is passed on; none means no filter', async () => {
+      routes = baseRoutes({ matchIds: [] });
+      await riot.fetchMatchPage({ apiKey: 'k', puuid: PUUID, region: 'oce', start: 20, count: 10, cache: {}, startTime: 1700000000, endTime: 1700086400 });
+      await riot.fetchMatchPage({ apiKey: 'k', puuid: PUUID, region: 'oce', start: 0, count: 10, cache: {}, endTime: 1700086400 });
+      const ids = requests.filter((r) => r.url.includes('/ids?')).map((r) => r.url.slice(r.url.indexOf('?')));
+      assert.deepEqual(ids.slice(-2), ['?start=20&count=10&startTime=1700000000&endTime=1700086400', '?start=0&count=10&endTime=1700086400']);
+    });
+
     await t.test('unknown region -> empty page, no request', async () => {
       const page = await riot.fetchMatchPage({ apiKey: 'k', puuid: PUUID, region: 'mars', start: 0, count: 5 });
       assert.deepEqual(page, { matches: [], requestedCount: 0 });
