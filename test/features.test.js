@@ -24,7 +24,7 @@ describe('features: CSV export, playtime, tray status', () => {
   const env = installElectronStub();
   const { invoke, dialogQueue, userDataDir } = env;
   stubModule(fromRoot('lib/riotClient.js'), { readInstallManifest: () => null, localApiRequest: async () => { throw new Error('offline'); } });
-  stubModule(fromRoot('lib/leagueClientApi.js'), { getCurrentSummoner: async () => ({ signedIn: false }), signOut: async () => ({ ok: true }) });
+  stubModule(fromRoot('lib/leagueClient/index.js'), { getCurrentSummoner: async () => ({ signedIn: false }), signOut: async () => ({ ok: true }) });
   let pageImpl = async () => ({ matches: [], requestedCount: 0 });
   stubModule(fromRoot('lib/riotApi.js'), {
     REGIONS: require('../lib/regions').REGIONS,
@@ -200,7 +200,7 @@ describe('features: CSV, playtime and settings edge cases', () => {
   const env = installElectronStub();
   const { invoke, dialogQueue, userDataDir } = env;
   stubModule(fromRoot('lib/riotClient.js'), { readInstallManifest: () => null, localApiRequest: async () => { throw new Error('offline'); } });
-  stubModule(fromRoot('lib/leagueClientApi.js'), { getCurrentSummoner: async () => ({ signedIn: false }), signOut: async () => ({ ok: true }) });
+  stubModule(fromRoot('lib/leagueClient/index.js'), { getCurrentSummoner: async () => ({ signedIn: false }), signOut: async () => ({ ok: true }) });
 
   const pageCalls = [];
   let pageImpl = async () => ({ matches: [], requestedCount: 0 });

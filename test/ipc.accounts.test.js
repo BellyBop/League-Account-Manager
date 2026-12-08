@@ -31,7 +31,7 @@ describe('accounts IPC', () => {
     readInstallManifest: () => null,
     localApiRequest: async () => { throw new Error('no LCU in tests'); },
   });
-  stubModule(fromRoot('lib/leagueClientApi.js'), {
+  stubModule(fromRoot('lib/leagueClient/index.js'), {
     getCurrentSummoner: async () => ({ signedIn: false }),
     closeLeagueClient: async () => ({ ok: true }),
   });
@@ -318,7 +318,7 @@ describe('accounts IPC: undo-delete, allow-lists, settings and backup import', (
     readInstallManifest: () => null,
     localApiRequest: async () => { throw new Error('no LCU in tests'); },
   });
-  stubModule(fromRoot('lib/leagueClientApi.js'), {
+  stubModule(fromRoot('lib/leagueClient/index.js'), {
     getCurrentSummoner: async () => ({ signedIn: false }),
     closeLeagueClient: async () => ({ ok: true }),
   });
@@ -596,7 +596,7 @@ describe('accounts IPC: set-goal validation and zoom snapping', () => {
     readInstallManifest: () => null,
     localApiRequest: async () => { throw new Error('no LCU in tests'); },
   });
-  stubModule(fromRoot('lib/leagueClientApi.js'), {
+  stubModule(fromRoot('lib/leagueClient/index.js'), {
     getCurrentSummoner: async () => ({ signedIn: false }),
     closeLeagueClient: async () => ({ ok: true }),
   });

@@ -25,7 +25,7 @@ describe('Account Type (main process)', () => {
     readInstallManifest: () => null,
     localApiRequest: async () => { throw new Error('offline'); },
   });
-  stubModule(fromRoot('lib/leagueClientApi.js'), {
+  stubModule(fromRoot('lib/leagueClient/index.js'), {
     getCurrentSummoner: async () => ({ signedIn: false }),
     closeLeagueClient: async () => ({ ok: true }),
   });

@@ -176,6 +176,11 @@ data automatically; use **↻** to refresh.
   local League Client (LCU) / Riot Client integration (collections, honor, penalties)
   - `lib/riotApi.js` — all outbound Riot API calls and region routing; the API key
     never leaves the main process
+  - `lib/leagueClient/` — the local League Client (LCU): `connection.js` (lockfile and
+    the HTTP helpers every other part goes through), `inventory.js` (wallet and
+    collection), `standing.js` (honor and penalties), `gameflow.js` (game flow and
+    per-game LP capture), `summoner.js` (the regular poll) and `liveGameContext.js`
+    (read-only champ select for the live game panel), behind `index.js`
 - `preload.js` — the sandboxed bridge between the UI and the main process
 - `src/` — the UI (`index.html`, `styles.css`), as native ES modules with no bundler
   - `src/renderer.js` — the entry module (`<script type="module">`): init, event

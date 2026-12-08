@@ -24,7 +24,7 @@ describe('live game IPC', () => {
   const { invoke, userDataDir } = installElectronStub();
 
   let ctx = null;
-  stubModule(fromRoot('lib/leagueClientApi.js'), {
+  stubModule(fromRoot('lib/leagueClient/index.js'), {
     getLiveGameContext: async () => ctx,
     getCurrentSummoner: async () => ({ signedIn: false }),
   });
@@ -132,7 +132,7 @@ describe('live game IPC: end to end with a fake League Client and Riot API', () 
 
   // QA6: the live game panel end to end in the main process, with only the
   // edges faked:
-  //   fake League Client (lib/riotClient.js stub)  ->  REAL lib/leagueClientApi.js
+  //   fake League Client (lib/riotClient.js stub)  ->  REAL lib/leagueClient/
   //   getLiveGameContext  ->  REAL ipc/liveGameIpc.js  ->  REAL lib/liveGame.js
   //   ->  strict Riot fake (lib/riotApi.js stub).
   //
@@ -247,7 +247,7 @@ describe('live game IPC: end to end with a fake League Client and Riot API', () 
   const store = require('../lib/store');
   const ch = require('../ipcChannels');
   const { resetLiveGameCache } = require('../lib/liveGame');
-  const { getCurrentSummoner, getLiveGameContext } = require('../lib/leagueClientApi');
+  const { getCurrentSummoner, getLiveGameContext } = require('../lib/leagueClient');
   require('../ipc/liveGameIpc').registerLiveGameIpc();
   require('../ipc/leagueClientIpc').registerLeagueClientIpc();
 

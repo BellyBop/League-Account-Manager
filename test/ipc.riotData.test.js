@@ -42,7 +42,7 @@ describe('riot-data IPC', () => {
   stubModule(fromRoot('lib/riotApi.js'), riotFake);
 
   const lcuFake = { next: { signedIn: false } };
-  stubModule(fromRoot('lib/leagueClientApi.js'), {
+  stubModule(fromRoot('lib/leagueClient/index.js'), {
     getCurrentSummoner: async () => lcuFake.next,
     closeLeagueClient: async () => ({ ok: true }),
   });
@@ -436,7 +436,7 @@ describe('riot-data IPC: riot:fetch lost-update interleavings', () => {
   };
   stubModule(fromRoot('lib/riotApi.js'), riotFake);
   const lcuFake = { next: { signedIn: false } };
-  stubModule(fromRoot('lib/leagueClientApi.js'), {
+  stubModule(fromRoot('lib/leagueClient/index.js'), {
     getCurrentSummoner: async () => lcuFake.next,
     closeLeagueClient: async () => ({ ok: true }),
   });
@@ -609,7 +609,7 @@ describe('riot-data IPC: dated sessionLP and leagueClient:status edge cases', ()
   stubModule(fromRoot('lib/riotApi.js'), riotFake);
 
   const lcuFake = { next: { signedIn: false } };
-  stubModule(fromRoot('lib/leagueClientApi.js'), {
+  stubModule(fromRoot('lib/leagueClient/index.js'), {
     getCurrentSummoner: async () => lcuFake.next,
     closeLeagueClient: async () => ({ ok: true }),
   });

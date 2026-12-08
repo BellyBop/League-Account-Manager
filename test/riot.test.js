@@ -536,7 +536,7 @@ describe('Riot API: live-game / game-details calls and match ID validation', () 
   const { installElectronStub, stubModule, fromRoot } = require('./helpers/stubs');
 
   const { invoke, userDataDir } = installElectronStub();
-  stubModule(fromRoot('lib/leagueClientApi.js'), { getCurrentSummoner: async () => ({ signedIn: false }) });
+  stubModule(fromRoot('lib/leagueClient/index.js'), { getCurrentSummoner: async () => ({ signedIn: false }) });
 
   const requests = []; // { url, key, signal }
   const jsonRes = (status, body, headers = {}) => ({

@@ -10,7 +10,7 @@ const path = require('path');
 const { installElectronStub, stubModule, fromRoot } = require('./helpers/stubs');
 
 const { invoke, userDataDir } = installElectronStub();
-stubModule(fromRoot('lib/leagueClientApi.js'), { getCurrentSummoner: async () => ({ signedIn: false }) });
+stubModule(fromRoot('lib/leagueClient/index.js'), { getCurrentSummoner: async () => ({ signedIn: false }) });
 
 const requests = [];
 let matchStatus = 200;

@@ -137,7 +137,7 @@ function populateRegionSelect(select) {
 // ---------------------------------------------------------------------------
 // Who's currently signed in to the Riot/League Client on this PC — local
 // machine state Riot's web API can't see, so this only works while that
-// client is actually running here (see lib/leagueClientApi.js).
+// client is actually running here (see lib/leagueClient/).
 let signedInRefreshRunning = false;
 let signedInRefreshForcePending = false;
 
@@ -204,7 +204,7 @@ async function runSignedInAccountRefresh(forceInventory) {
   }
 
   // Real per-game LP change for a ranked (Solo/Duo, Flex or 5s) game that just ended (see
-  // computeRankedLpDelta in lib/leagueClientApi.js) — the main process has
+  // computeRankedLpDelta in lib/leagueClient/gameflow.js) — the main process has
   // already persisted it onto the matched account, so pull a fresh copy of
   // the accounts list to pick that up and show it on the card, in addition
   // to the transient flash below.

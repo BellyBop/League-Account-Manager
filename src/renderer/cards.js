@@ -326,7 +326,7 @@ function subLine(account, data) {
 
 // ---- Account standing (honor + penalties) ----
 // Only knowable from the local client (see getAccountStanding in
-// lib/leagueClientApi.js), so it reflects the last time this account was
+// lib/leagueClient/standing.js), so it reflects the last time this account was
 // signed in on this PC.
 
 export function standingKey(s) {
@@ -454,7 +454,7 @@ function buildGoalBlock(account) {
 
 // Real per-game LP change for this account's most recent ranked (Solo/Duo,
 // Flex or 5s) game, sourced from the LCU (see computeRankedLpDelta in
-// lib/leagueClientApi.js) — only populated while this PC was signed into
+// lib/leagueClient/gameflow.js) — only populated while this PC was signed into
 // this account for that game's EndOfGame transition, so most cards won't
 // have one.
 function buildLastLpBlock(account) {
