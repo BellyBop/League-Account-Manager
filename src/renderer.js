@@ -38,6 +38,7 @@ import {
 } from './renderer/signedInAccount.js';
 import { setupUpdateBanner, watchUpdateStatus } from './renderer/updateBanner.js';
 import { loadDailyRecords } from './renderer/dailyData.js';
+import { setupStatsView, showView } from './renderer/stats.js';
 
 // ---------------------------------------------------------------------------
 // Init
@@ -68,6 +69,7 @@ async function init() {
   applyZoomLevel(settings.zoomLevel || 0);
   render();
   renderMastery();
+  setupStatsView(); // shows whichever view was open last
   // Daily Records for the cards' Rank history (and the Stats tab): not
   // awaited, so the cards show at once; they redraw when it arrives. A
   // failed read just means no history is shown yet.
@@ -232,6 +234,7 @@ function wireEvents() {
     const key = e.key.toLowerCase();
     if (key === 'f') {
       e.preventDefault();
+      showView('accounts'); // search is on the Accounts view
       el('searchInput').focus();
       el('searchInput').select();
     } else if (key === 'n') {

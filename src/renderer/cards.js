@@ -24,6 +24,7 @@ import { isTagFiltered, toggleTagFilter } from './filters.js';
 import { openGameModal } from './gameDetails.js';
 import { todayBadge } from './today.js';
 import { rankHistorySection } from './rankHistory.js';
+import { showView, statsVisible } from './stats.js';
 
 // Id of the card being dragged (see wireCardDragAndDrop), null otherwise.
 let draggedAccountId = null;
@@ -713,6 +714,7 @@ function buildNotes(account) {
 export function jumpToCard(accountId) {
   const card = cardsEl.querySelector(`[data-id="${CSS.escape(String(accountId))}"]`);
   if (!card) return;
+  if (statsVisible()) showView('accounts'); // the card lives on the Accounts view
   card.scrollIntoView({ behavior: 'smooth', block: 'center' });
   if (card.getAttribute('tabindex') == null) card.setAttribute('tabindex', '-1');
   card.focus({ preventScroll: true });

@@ -12,6 +12,12 @@
     <div class="brand">
       <span class="brand-mark">⟡</span>
       <h1>League Account Manager</h1>
+      <!-- Accounts | Stats: showView() in renderer/stats.js; the open view is
+           remembered in settings. -->
+      <nav class="view-tabs" role="tablist" aria-label="View">
+        <button type="button" id="viewAccountsBtn" class="view-tab active" role="tab" aria-selected="true" aria-controls="accountsView">Accounts</button>
+        <button type="button" id="viewStatsBtn" class="view-tab" role="tab" aria-selected="false" aria-controls="statsView">Stats</button>
+      </nav>
     </div>
     <div class="topbar-actions">
       <button id="findBtn" class="btn btn-ghost" title="Find a champion or skin across all your accounts">🔍 Find</button>
@@ -58,6 +64,7 @@
        select"), never the ticking clock or the roster being rebuilt. -->
   <div id="liveAnnounce" class="visually-hidden" role="status"></div>
 
+  <div id="accountsView" role="tabpanel" aria-labelledby="viewAccountsBtn">
   <div class="toolbar">
     <div class="search-wrap">
       <input type="text" id="searchInput" class="search-input" placeholder="Search by Account Type, IGN, region, notes…" />
@@ -114,13 +121,6 @@
     </select>
   </div>
 
-  <div id="masteryWidget" class="mastery-widget hidden">
-    <span class="mastery-title">Top mastery (all accounts)</span>
-    <div id="masteryChips" class="mastery-chips"></div>
-    <span id="masteryUpdated" class="mastery-updated"></span>
-    <button id="masteryRefreshBtn" class="btn btn-ghost btn-small" title="Refresh now (normally updates weekly)">↻</button>
-  </div>
-
   <div id="rosterWidget" class="mastery-widget hidden">
     <span class="mastery-title">Roster</span>
     <span id="rosterTotal" class="roster-total"></span>
@@ -137,6 +137,22 @@
     <p>No accounts yet.</p>
     <button class="btn btn-primary" id="addFirstBtn">+ Add your first account</button>
   </div>
+  </div><!-- /accountsView -->
+
+  <!-- The Stats tab (renderer/stats.js): Top mastery strip, then a sticky side
+       panel (statsRail) of filters beside the content for the selected Queue. -->
+  <div id="statsView" class="stats-view hidden" role="tabpanel" aria-labelledby="viewStatsBtn">
+    <div id="masteryWidget" class="mastery-widget hidden">
+      <span class="mastery-title">Top mastery (all accounts)</span>
+      <div id="masteryChips" class="mastery-chips"></div>
+      <span id="masteryUpdated" class="mastery-updated"></span>
+      <button id="masteryRefreshBtn" class="btn btn-ghost btn-small" title="Refresh now (normally updates weekly)">↻</button>
+    </div>
+    <div class="stats-shell">
+      <aside id="statsRail" class="stats-rail" aria-label="Stats filters"></aside>
+      <div id="statsMain" class="stats-main"></div>
+    </div>
+  </div><!-- /statsView -->
 
   <!-- ---------- Add / Edit account modal ---------- -->
   <div id="accountModal" class="modal-overlay hidden">

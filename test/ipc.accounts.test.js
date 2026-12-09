@@ -496,6 +496,19 @@ describe('accounts IPC: undo-delete, allow-lists, settings and backup import', (
       }
     );
 
+    await t.test('the open view and the Stats selection are saved, each checked', () => {
+      const res = invoke(ch.SETTINGS_SAVE, { view: 'stats', statsPeriod: 'season', statsQueue: 'name:ARAM', statsAccounts: ['a', 'b'] });
+      assert.equal(res.view, 'stats');
+      let s = store.getSettings();
+      assert.deepEqual([s.view, s.statsPeriod, s.statsQueue, s.statsAccounts], ['stats', 'season', 'name:ARAM', ['a', 'b']]);
+      invoke(ch.SETTINGS_SAVE, { statsAccounts: null });
+      assert.equal(store.getSettings().statsAccounts, null, 'null means every Account');
+      invoke(ch.SETTINGS_SAVE, { view: 'evil', statsPeriod: 'forever', statsQueue: 'x'.repeat(500), statsAccounts: [1, '<b>', 'y'.repeat(500)] });
+      s = store.getSettings();
+      assert.deepEqual([s.view, s.statsPeriod, s.statsQueue], ['stats', 'season', 'name:ARAM'], 'bad values change nothing');
+      assert.deepEqual(s.statsAccounts, ['<b>'], 'only short string ids are kept');
+    });
+
     await t.test('a whitespace-only API key keeps the saved key; a padded key is trimmed', () => {
       invoke(ch.SETTINGS_SAVE, { apiKey: 'RGAPI-one' });
       invoke(ch.SETTINGS_SAVE, { apiKey: '   ' });

@@ -488,6 +488,7 @@ describe('features: CSV, playtime and settings edge cases', () => {
       cloudBackupIncludePasswords: true, defaultRegion: 'euw', launchOnStartup: true, autoUpdateCheck: false,
       closeToTray: true, apiKey: 'RGAPI-new', accentColor: 'green', theme: 'slate', lootVisible: ['keys', 'chests'],
       decayNotify: true,
+      view: 'stats', statsPeriod: 'season', statsQueue: 'name:ARAM', statsAccounts: ['a1'],
     };
     for (const k of keys) {
       assert.ok(Object.prototype.hasOwnProperty.call(sample, k), `renderer sends "${k}" — add it to this test`);
