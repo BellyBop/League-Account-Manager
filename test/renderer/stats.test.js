@@ -154,10 +154,40 @@ test('Ranked 5s has LP, so it gets the LP panels', () => {
 
 test('the LP gained / Rank toggle switches the chart\'s axis', () => {
   seed();
-  const axis = () => one(main(), 'stats-lp-chart').querySelectorAll('text').filter((t) => t.getAttribute('class') === 'chart-axis').map((t) => t.textContent);
-  assert.ok(!axis().some((t) => /Gold|Silver|Platinum/.test(t)));
+  const texts = (cls) => one(main(), 'stats-lp-chart').querySelectorAll('text').filter((t) => (t.getAttribute('class') || '').includes(cls)).map((t) => t.textContent);
+  assert.ok(!texts('chart-axis').some((t) => /Gold|Silver|Platinum/.test(t)));
+  assert.deepEqual(texts('rp-division-label'), [], 'LP gained: no division scale');
   all(main(), 'seg-btn').find((b) => b.dataset.metric === 'rank').click();
-  assert.ok(axis().some((t) => /Gold|Silver|Platinum/.test(t)));
+  assert.ok(texts('rp-division-label').some((t) => /^[GSP][1-4]$/.test(t)), 'Rank: the division scale (G1, S2, …)');
+});
+
+test('Rank is game by game: one Account with its game panel, several a line each with a dot per game', () => {
+  seed();
+  R.run(`dailyRecords.a1[${JSON.stringify(day(1))}].gameRanks = [
+    { queue: 'solo', at: 1000, tier: 'PLATINUM', division: 'IV', lp: 10, lpChange: 22, matchId: null, figures: null },
+    { queue: 'solo', at: 2000, tier: 'PLATINUM', division: 'IV', lp: 30, lpChange: 20, matchId: null, figures: null },
+  ]`);
+  R.run("statsState.metric = 'rank'");
+  R.renderStats();
+  const chart = () => one(main(), 'stats-lp-chart');
+  assert.equal(one(chart(), 'rank-progression'), undefined, 'two Accounts: no game panel');
+  const svg = chart().querySelector('svg');
+  assert.equal(svg.getAttribute('aria-label'), 'Rank progression, game by game, per Account');
+  const dots = svg.querySelectorAll('circle').filter((c) => /rp-dot/.test(c.getAttribute('class') || ''));
+  // a1: day 2's saved rank, then its two games (day 1's saved rank equals the last);
+  // a2: its two days' saved ranks.
+  assert.equal(dots.length, 5);
+  assert.equal(dots.filter((d) => d.getAttribute('fill') !== 'none').length, 2, 'a filled dot per captured game');
+  assert.equal(all(chart(), 'chart-legend-item').length, 2, 'a legend names each line');
+  assert.doesNotMatch(text(chart()), /Pick one Account/);
+
+  R.run("statsState.selected = new Set(['a1'])");
+  R.renderStats();
+  assert.ok(one(chart(), 'rank-progression'), 'one Account: its game-by-game chart and panel');
+
+  R.run("statsState.selected = null; statsState.metric = 'lp'");
+  R.renderStats();
+  assert.equal(chart().querySelector('svg').getAttribute('aria-label'), 'LP gained over time', 'LP gained stays daily');
 });
 
 test('an unranked Queue or All Queues hides the LP panels and shows Playtime by Queue', () => {

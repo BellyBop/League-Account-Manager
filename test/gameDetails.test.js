@@ -87,6 +87,12 @@ test('summarizeMatch: ten players, the account marked, totals and objectives per
   assert.equal(m.durationSec, 1800);
 });
 
+test("summarizeMatch names the lane opponent's champion: the other team's player in the same position", () => {
+  assert.equal(riot.summarizeMatch(MATCH, ME, 'v', null).opponentChampion, null, 'nobody else plays MIDDLE');
+  const participants = MATCH.info.participants.map((p, i) => (i === 5 ? { ...p, teamPosition: 'MIDDLE', championName: 'Syndra' } : p));
+  assert.equal(riot.summarizeMatch({ ...MATCH, info: { ...MATCH.info, participants } }, ME, 'v', null).opponentChampion, 'Syndra');
+});
+
 test('summarizeMatch tolerates missing/garbage fields', () => {
   const m = riot.summarizeMatch({ info: { participants: [{ puuid: ME, kills: 'x', item0: 'y' }], teams: [{ teamId: 100 }] } }, ME, 'v', null);
   assert.equal(m.players[0].kills, 0);

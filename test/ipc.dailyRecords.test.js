@@ -63,6 +63,7 @@ describe('Daily Records: written on refresh', () => {
         q450: { games: 1, wins: 0, losses: 1, seconds: 1000 },
       },
       rank: { solo: { tier: 'GOLD', division: 'II', lp: 50 }, flex: null, fives: null },
+      rankAt: NOW,
     });
 
     riotFake.fetchImpl = async () => cardData(
@@ -76,6 +77,21 @@ describe('Daily Records: written on refresh', () => {
     assert.equal(records.a1[TODAY].rank.solo.lp, 31, 'the last refresh of the day is what is kept');
     assert.ok(fs.existsSync(path.join(userDataDir, 'dailyRecords.json')));
     assert.ok(!('dailyRecords' in store.getAccounts()[0]), 'kept out of accounts.json');
+  });
+
+  test("a refresh sends back the day as saved: the day's captured games kept, and when the rank was read", async (t) => {
+    reset(t);
+    const captured = { queue: 'solo', at: NOW - HOUR, tier: 'GOLD', division: 'II', lp: 70, lpChange: 20, matchId: null, figures: null };
+    fs.writeFileSync(path.join(userDataDir, 'dailyRecords.json'), JSON.stringify({
+      records: { a1: { [TODAY]: { queues: {}, rank: { solo: null, flex: null, fives: null }, gameRanks: [captured] } } },
+      fill: {},
+    }));
+    riotFake.fetchImpl = async () => cardData([game(1, 420)]);
+    const res = await invoke(ch.RIOT_FETCH, { id: 'a1' });
+    assert.equal(res.dailyRecord.day, TODAY);
+    assert.deepEqual(res.dailyRecord.record.gameRanks, [captured], 'the renderer keeps the games it already had');
+    assert.equal(res.dailyRecord.record.rankAt, NOW);
+    assert.equal(res.dailyRecord.record.rank.solo.lp, 50);
   });
 
   test('a failed refresh writes nothing', async (t) => {

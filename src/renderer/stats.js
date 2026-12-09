@@ -11,12 +11,13 @@
 
 import { el, accounts, settings, node } from './shared.js';
 import {
-  loadDailyRecords, fillProgress, setFillProgress, queueNames, localDayKey, rankSeries, queueTotals, rankTrackedSince,
+  loadDailyRecords, fillProgress, setFillProgress, queueNames, localDayKey, dayDate, rankSeries, queueTotals, rankTrackedSince,
 } from './dailyData.js';
 import {
   lineChart, chartWithLegend, netBars, sparkline, miniBars, rankPoints, lpGained, accountColor, rankText, shortDate,
 } from './charts.js';
 import { periodDays, onlyMainIds, statsQueues, queueMatcher, dailyNetLp } from './statsData.js';
+import { rankProgressionView, rankProgressionLines } from './rankProgression.js';
 
 const PERIODS = [
   { key: '7d', label: '7 days' },
@@ -346,11 +347,18 @@ function renderRanked(main, days, figures) {
     statsState.metric = key;
     renderStats();
   }, 'Chart'));
+  // Rank is drawn game by game: one Account with its game panel beside it,
+  // several on one chart, a line each. LP gained stays one point per day.
   const series = figures.map((f) => ({
-    id: f.account.id, label: f.account.riotId || 'Account', color: f.color,
-    values: statsState.metric === 'rank' ? f.points : f.gained,
+    id: f.account.id, account: f.account, label: f.account.riotId || 'Account', color: f.color, values: f.gained,
   }));
-  chartPanel.appendChild(chartWithLegend(lineChart({ days, series, metric: statsState.metric }), series));
+  if (statsState.metric === 'rank' && figures.length === 1) {
+    chartPanel.appendChild(rankProgressionView({ account: figures[0].account, queue: statsState.queue, days, layout: 'side', width: 640, height: 300 }));
+  } else if (statsState.metric === 'rank') {
+    chartPanel.appendChild(chartWithLegend(rankProgressionLines({ series, queue: statsState.queue, days, width: 900, height: 300 }), series));
+  } else {
+    chartPanel.appendChild(chartWithLegend(lineChart({ days, series }), series));
+  }
   main.appendChild(chartPanel);
 
   const grid = node('div', 'stats-grid2');
@@ -373,8 +381,7 @@ function weekdayPanel(days, figures) {
   const games = Array(7).fill(0);
   const matches = queueMatcher(statsState.queue);
   days.forEach((d) => {
-    const [y, m, dd] = d.split('-').map(Number);
-    const k = new Date(y, m - 1, dd).getDay();
+    const k = dayDate(d).getDay();
     for (const f of figures) {
       const t = queueTotals(f.account.id, [d], matches, settings.fivesQueueIds || []);
       wins[k] += t.wins;

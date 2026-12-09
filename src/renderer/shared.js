@@ -135,8 +135,12 @@ export function friendlyError(code) {
 // Stored numbers end up inside innerHTML (cards, Today strip), and a stored
 // account can come from a backup file — so anything that isn't a real number
 // becomes null/0 here rather than being interpolated as-is.
+export function isFiniteNumber(v) {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
 export function finiteOrNull(v) {
-  return typeof v === 'number' && Number.isFinite(v) ? v : null;
+  return isFiniteNumber(v) ? v : null;
 }
 
 // The Account Type a new Account gets when none is typed (the main process

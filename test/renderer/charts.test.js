@@ -78,7 +78,7 @@ test('rendering (fake DOM)', async (t) => {
   }));
 
   await t.test('line chart: one path per series, bridged over the gap, direct labels up to 4', () => {
-    const svg = R.lineChart({ days, series: series(3), metric: 'lp' });
+    const svg = R.lineChart({ days, series: series(3) });
     assert.equal(svg.tagName, 'SVG');
     const paths = svg.querySelectorAll('path').filter((p) => p.getAttribute('class') === 'chart-line');
     assert.equal(paths.length, 3);
@@ -89,14 +89,14 @@ test('rendering (fake DOM)', async (t) => {
   });
 
   await t.test('line chart: more than 4 series get a legend instead of end labels', () => {
-    const wrap = R.chartWithLegend(R.lineChart({ days, series: series(5), metric: 'lp' }), series(5));
+    const wrap = R.chartWithLegend(R.lineChart({ days, series: series(5) }), series(5));
     const svg = wrap.children.find((c) => c.tagName === 'SVG');
     assert.equal(svg.querySelectorAll('text').filter((n) => n.getAttribute('class') === 'chart-end-label').length, 0);
     assert.equal(wrap.querySelectorAll('.chart-legend-item').length, 5);
   });
 
   await t.test('line chart with no readings says so instead of drawing', () => {
-    const svg = R.lineChart({ days, series: [{ id: 'a', label: 'A', color: '#fff', values: [null, null, null, null] }], metric: 'rank' });
+    const svg = R.lineChart({ days, series: [{ id: 'a', label: 'A', color: '#fff', values: [null, null, null, null] }] });
     assert.equal(svg.querySelectorAll('path').length, 0);
     assert.match(svg.querySelectorAll('text').map((n) => n.textContent).join(' '), /No rank data/);
   });

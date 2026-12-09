@@ -1,12 +1,13 @@
 // ---------------------------------------------------------------------------
 // Today strip: the per-queue "how'd today go" block on each Account card
-// (W/L from match history, net LP captured live, playtime), and the same
-// day-so-far summary as one line for the tray.
+// (W/L from match history, net LP from the Daily Records and the LP Log,
+// playtime), and the same day-so-far summary as one line for the tray.
 //
 // Interface: todayBadge(account) -> element, trayTodayText(account) -> string.
 // ---------------------------------------------------------------------------
 
 import { finiteOrNull } from './shared.js';
+import { dayNetLp } from './statsData.js';
 
 // The ranked queues the "Today" badge has a tab for — keys match
 // TODAY_QUEUE_KEYS in lib/rank.js.
@@ -23,11 +24,11 @@ const todayTabByAccount = new Map();
 // Combines two different data sources into one "Today" block per ranked
 // queue: the W/L count is rebuilt from real match history (see
 // ensureTodayMatches) and is always a complete picture of the day, while the
-// Net LP line is a running total of only the games this app was actually
-// open to capture live (see lib/lpLog.js) — so it can undercount on a day the
-// app wasn't running the whole time. Shown together since they're both
-// "how'd today go," but kept visually distinct (LP as a smaller sub-line) so
-// that difference in completeness doesn't get lost.
+// Net LP line is exact only for games this app captured live (see
+// lib/lpLog.js); games it didn't see come from the Daily Records with their
+// LP estimated (todayNetLp), and the line is marked ~ when it holds any.
+// Shown together since they're both "how'd today go," but kept visually
+// distinct (LP as a smaller sub-line).
 export function todayBadge(account) {
   const badge = document.createElement('div');
   badge.className = 'today-strip';
@@ -66,7 +67,7 @@ export function todayBadge(account) {
     // day. Net LP needs no API call: the main process rebuilds it for today
     // from the LP the League Client captured, so it's always shown.
     const wl = todayDataIsCurrent(account) ? todayWinLossFor(account.sessionLP, key) : { wins: 0, losses: 0 };
-    const net = todayNetLpFor(account.netLpToday, key);
+    const net = todayNetLp(account, key);
     // Accent follows the day's LP when any was tracked, else its W/L.
     const trend = net && net.gamesCounted ? net.total : wl ? wl.wins - wl.losses : 0;
     badge.classList.toggle('today-up', trend > 0);
@@ -75,7 +76,7 @@ export function todayBadge(account) {
       ${formatWinLossToday(wl)}
       ${formatNetLpToday(net)}
     `;
-    badge.title = `W/L is every ${tab.name} game played today. Net LP only counts games this app was open to see start-to-finish on this PC.`;
+    badge.title = `W/L is every ${tab.name} game played today. Net LP counts every game too: for games this app didn't see, it's estimated (marked ~) from your rank before and after them.`;
   };
 
   for (const tab of TODAY_TABS) {
@@ -133,8 +134,24 @@ function todayWinLossFor(sessionLP, key) {
   return null;
 }
 
-// Same fallback for netLpToday saved as a single Solo-only total.
-function todayNetLpFor(netLpToday, key) {
+// Today's net LP for one ranked queue. From the Daily Records when they hold
+// today's games (dayNetLp), so games the app didn't see count too, their LP
+// estimated; plus any game captured live since, as the LP Log runs ahead of
+// the records until the post-game refresh. Without either, the LP Log's
+// running total alone.
+function todayNetLp(account, key) {
+  const captured = lpLogNetLp(account.netLpToday, key);
+  const day = dayNetLp(account.id, key, localTodayKey());
+  if (!day.games && !day.total) return captured;
+  const cap = captured || { total: 0, gamesCounted: 0, promotions: 0, demotions: 0, remakes: 0 };
+  const newer = Math.max(0, (finiteOrNull(cap.gamesCounted) || 0) - day.captured.games);
+  const newerLp = newer ? (finiteOrNull(cap.total) || 0) - day.captured.lp : 0;
+  return { ...cap, total: day.total + newerLp, gamesCounted: Math.max(day.games + newer, 1), estimated: day.estimated };
+}
+
+// Today's net LP for one ranked queue from the LP Log alone (netLpToday),
+// reading a netLpToday saved as a single Solo-only total as Solo.
+function lpLogNetLp(netLpToday, key) {
   if (!netLpToday) return null;
   if (netLpToday[key]) return netLpToday[key];
   if (key === 'solo' && typeof netLpToday.total === 'number') return netLpToday;
@@ -170,7 +187,8 @@ function formatNetLpToday(net) {
 
   const sign = total > 0 ? '+' : '';
   const cls = total > 0 ? 'gain' : total < 0 ? 'drop' : '';
-  return `<span class="lp-sub ${cls}">${sign}${total} LP${notes.length ? ' · ' + notes.join(', ') : ''}</span>`;
+  const approx = net.estimated ? '~' : '';
+  return `<span class="lp-sub ${cls}">${approx}${sign}${total} LP${notes.length ? ' · ' + notes.join(', ') : ''}</span>`;
 }
 
 // Whether the account's stored "today" numbers (W/L, net LP) are from
@@ -201,7 +219,7 @@ export function trayTodayText(account) {
       wins += finiteOrNull(wl.wins) || 0;
       losses += finiteOrNull(wl.losses) || 0;
     }
-    const net = todayNetLpFor(account.netLpToday, key);
+    const net = todayNetLp(account, key);
     if (net) {
       lp += finiteOrNull(net.total) || 0;
       lpGames += finiteOrNull(net.gamesCounted) || 0;

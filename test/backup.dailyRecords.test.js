@@ -106,6 +106,42 @@ describe('backup: Daily Records', () => {
     assert.deepEqual(readDailyRecords().records.a['2026-03-01'].rank, { solo: gold, flex: plat, fives: null });
   });
 
+  test("captured games round-trip, and a restore keeps both sides' games and its refresh time", async () => {
+    reset();
+    const figures = { champion: 'Jinx', opponent: null, win: true, kills: 1, deaths: 2, assists: 3, cs: 100, vision: 10, teamKills: 9, durationSec: 1500, patch: '16.23' };
+    const captured = (at, lp, over = {}) => ({ queue: 'solo', at, tier: 'GOLD', division: 'II', lp, lpChange: 20, matchId: `OC1_${at}`, figures: null, ...over });
+    const rankAt = Date.UTC(2026, 2, 1, 3);
+    writeDayRecord('a', '2026-03-01', { ...day(2, gold), rankAt, gameRanks: [captured(1000, 20, { figures }), captured(2000, 40)] });
+    const file = await exportTo();
+    fs.rmSync(path.join(userDataDir, 'dailyRecords.json'));
+    await importFrom(file);
+    let saved = readDailyRecords().records.a['2026-03-01'];
+    assert.deepEqual(saved.gameRanks, [captured(1000, 20, { figures }), captured(2000, 40)]);
+    assert.equal(saved.rankAt, rankAt);
+
+    // Locally: the first game only, without its figures, and a newer one.
+    writeDayRecord('a', '2026-03-01', { ...day(2, gold), rankAt: rankAt + 1, gameRanks: [captured(1000, 20), captured(3000, 60)] });
+    await importFrom(file);
+    saved = readDailyRecords().records.a['2026-03-01'];
+    assert.deepEqual(saved.gameRanks.map((g) => g.at), [1000, 2000, 3000], "every game either side captured");
+    assert.equal(saved.gameRanks[0].figures.champion, 'Jinx', "the backup's figures fill ours");
+    assert.equal(saved.rankAt, rankAt + 1, 'our rank, so our time');
+  });
+
+  test("ranked games from match history round-trip, and a restore keeps both sides'", async () => {
+    reset();
+    const game = (at, over = {}) => ({ queue: 'solo', at, matchId: `OC1_${at}`, win: true, figures: null, ...over });
+    writeDayRecord('a', '2026-03-01', { ...day(2, gold), rankedGames: [game(1000), game(2000, { win: false })] });
+    const file = await exportTo();
+    fs.rmSync(path.join(userDataDir, 'dailyRecords.json'));
+    await importFrom(file);
+    assert.deepEqual(readDailyRecords().records.a['2026-03-01'].rankedGames, [game(1000), game(2000, { win: false })]);
+
+    writeDayRecord('a', '2026-03-01', { ...day(2, gold), rankedGames: [game(3000)] });
+    await importFrom(file);
+    assert.deepEqual(readDailyRecords().records.a['2026-03-01'].rankedGames.map((g) => g.at), [1000, 2000, 3000]);
+  });
+
   test('hostile values are dropped', async () => {
     reset();
     const file = path.join(makeTempDir(), 'evil.json');
