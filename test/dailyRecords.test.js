@@ -70,3 +70,75 @@ test('building a day record', async (t) => {
     assert.deepEqual(record.queues, {});
   });
 });
+
+// Rank readings from the per-game LP log, so the first tracked day's games
+// count as LP gained (ranksFromLpLog, fillRanksFromLpLogs).
+test('rank readings from the LP log', async (t) => {
+  const { ranksFromLpLog, fillRanksFromLpLogs, readDailyRecords, writeDayRecord } = require('../lib/dailyRecords');
+  const at = (day, hour) => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d, hour).getTime(); };
+  const snap = (tier, division, leaguePoints) => ({ tier, division, leaguePoints, wins: 1, losses: 1 });
+  const entry = (queue, day, hour, pre, post) => ({ queue, capturedAt: at(day, hour), pre, post });
+  const d4 = (lp) => ({ tier: 'DIAMOND', division: 'IV', lp });
+
+  await t.test("a day's close is its last game's after; the day before gets the first game's before", () => {
+    const out = ranksFromLpLog([
+      entry('flex', '2026-12-09', 20, snap('DIAMOND', 'IV', 24), snap('DIAMOND', 'IV', 45)),
+      entry('flex', '2026-12-09', 18, snap('DIAMOND', 'IV', 0), snap('DIAMOND', 'IV', 24)),
+    ]);
+    assert.deepEqual(out, { '2026-12-09': { flex: d4(45) }, '2026-12-08': { flex: d4(0) } });
+  });
+
+  await t.test("a logged close on the day before wins over the next day's before", () => {
+    const out = ranksFromLpLog([
+      entry('solo', '2026-12-08', 20, snap('GOLD', 'II', 10), snap('GOLD', 'II', 30)),
+      entry('solo', '2026-12-09', 20, snap('GOLD', 'II', 28), snap('GOLD', 'II', 50)),
+    ]);
+    assert.equal(out['2026-12-08'].solo.lp, 30);
+    assert.equal(out['2026-12-07'].solo.lp, 10);
+  });
+
+  await t.test('no queue means Solo/Duo; apex tiers have no division; bad entries are skipped', () => {
+    const out = ranksFromLpLog([
+      { capturedAt: at('2026-12-09', 12), pre: null, post: snap('MASTER', 'NA', 83) },
+      { queue: 'aram', capturedAt: at('2026-12-09', 13), post: snap('GOLD', 'I', 1) },
+      { queue: 'flex', capturedAt: 0, post: snap('GOLD', 'I', 1) },
+      { queue: 'flex', capturedAt: at('2026-12-09', 14), post: snap('WOOD', 'I', 1) },
+      null,
+    ]);
+    assert.deepEqual(out, { '2026-12-09': { solo: { tier: 'MASTER', division: null, lp: 83 } } });
+    assert.deepEqual(ranksFromLpLog(undefined), {});
+  });
+
+  await t.test("a day whose first game has no before gives the day before nothing, not a later game's mid-day rank", () => {
+    const out = ranksFromLpLog([
+      entry('flex', '2026-12-09', 10, null, snap('GOLD', 'IV', 0)),
+      entry('flex', '2026-12-09', 12, snap('GOLD', 'IV', 0), snap('GOLD', 'IV', 20)),
+    ]);
+    assert.deepEqual(out, { '2026-12-09': { flex: { tier: 'GOLD', division: 'IV', lp: 20 } } });
+  });
+
+  await t.test("a full log's oldest day may have lost its first games: no before from it", () => {
+    const { MAX_LOG_ENTRIES } = require('../lib/lpLog');
+    const log = [];
+    for (let i = 0; i < MAX_LOG_ENTRIES; i++) {
+      const day = i < 2 ? '2026-12-01' : '2026-12-05';
+      log.push({ queue: 'solo', capturedAt: at(day, 1) + i * 60000, pre: snap('GOLD', 'II', i), post: snap('GOLD', 'II', i + 1) });
+    }
+    const out = ranksFromLpLog(log);
+    assert.equal(out['2026-11-30'], undefined);
+    assert.equal(out['2026-12-04'].solo.lp, 2);
+    assert.equal(out['2026-12-01'].solo.lp, 2);
+    assert.equal(ranksFromLpLog(log.slice(1))['2026-11-30'].solo.lp, 1, 'a log with room to spare keeps it');
+  });
+
+  await t.test('fills only days and Queues with no reading, and reports what changed', () => {
+    writeDayRecord('acct', '2026-12-09', { queues: { flex: { games: 1, wins: 1, losses: 0, seconds: 1721 } }, rank: { solo: null, flex: d4(24), fives: null } });
+    const lpLog = [entry('flex', '2026-12-09', 18, snap('DIAMOND', 'IV', 0), snap('DIAMOND', 'IV', 20))];
+    const changed = fillRanksFromLpLogs([{ id: 'acct', lpLog }]);
+    assert.deepEqual(changed, { acct: { '2026-12-08': { queues: {}, rank: { solo: null, flex: d4(0), fives: null } } } });
+    const days = readDailyRecords().records.acct;
+    assert.deepEqual(days['2026-12-09'].rank.flex, d4(24), "a refresh's reading is never replaced");
+    assert.equal(days['2026-12-09'].queues.flex.games, 1);
+    assert.deepEqual(fillRanksFromLpLogs([{ id: 'acct', lpLog }]), {}, 'a second run changes nothing');
+  });
+});

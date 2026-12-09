@@ -6,7 +6,7 @@ const { fetchAccountData, fetchMatchSummary, fetchMatchTimeline, REGIONS, valida
 const { getSettings, saveSettings, getAccounts, updateStoredAccount } = require('../lib/store');
 const { loadMatchCache, saveMatchCache } = require('../lib/matchCache');
 const { ensureTodayMatches, todayWinLoss, todayPlaytimeSeconds, todayGames } = require('../lib/todayMatches');
-const { buildDayRecord, writeDayRecord } = require('../lib/dailyRecords');
+const { buildDayRecord, writeDayRecord, fillRanksFromLpLogs } = require('../lib/dailyRecords');
 const { getHistoryFill } = require('../lib/historyFill');
 const { todayKey } = require('../lib/rank');
 const { computeGoalProgress } = require('../lib/goals');
@@ -106,11 +106,15 @@ function registerRiotDataIpc() {
       // the end-of-day rank from this refresh's league entries.
       const dailyRecord = buildDayRecord({ games: todayGames(todayMatches), solo: data.solo, flex: data.flex, fives: data.fives, fivesQueueIds });
       writeDayRecord(id, sessionLP.date, dailyRecord);
+      // A game captured since the last refresh may give past days a rank
+      // (see ranksFromLpLog): the first day's games, for one.
+      const rankFilled = fillRanksFromLpLogs([stored])[id] || {};
       // New games or a new rank can change what the card says about Decay.
       return {
         ok: true, data, sessionLP, goalProgress, playtimeToday, netLpToday: stored.netLpToday, fivesQueueIds,
         decayState: decayState(stored, Date.now()),
         dailyRecord: { day: sessionLP.date, record: dailyRecord },
+        rankFilled,
       };
     } catch (err) {
       return { ok: false, error: err.message || String(err) };
