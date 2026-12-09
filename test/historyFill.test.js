@@ -258,6 +258,31 @@ test('after midnight with no key or an expired key, the days the refresh wrote a
   }
 });
 
+test('a key that expires part-way through a forward window leaves every day as the refresh wrote it', async () => {
+  reset();
+  const history = makeHistory(10);
+  const riot = fakeRiot(history);
+  const { fill } = makeFill(riot);
+  await drain(fill);
+  // The refresh wrote 14 games for the 5th; Riot has 15, more than a page.
+  const written = { queues: { solo: { games: 14, wins: 14, losses: 0, seconds: 14 * 600 } }, rank: { solo: null, flex: null, fives: null } };
+  writeDayRecord('a1', '2026-03-05', written);
+  history.unshift(...Array.from({ length: 15 }, (_, i) => ({
+    matchId: `OC1_${4000 - i}`, queueId: 420, win: true, remake: false, durationSec: 600,
+    gameEndTimestamp: NOW + 9 * HOUR - i * 10 * 60 * 1000,
+  })));
+  clock = NOW + DAY;
+  assert.equal(await fill.step(), 'page', 'the first page of the window');
+  riot.failWith = Object.assign(new Error('EXPIRED_KEY'), { code: 401 });
+  assert.equal(await fill.step(), 'paused');
+  assert.deepEqual(readDailyRecords().records.a1['2026-03-05'], written, 'not part of a page');
+  riot.failWith = null;
+  fill.resume();
+  assert.equal(await drain(fill), 'idle');
+  const fifthGames = history.filter((m) => new Date(m.gameEndTimestamp).getDate() === 5);
+  assert.equal(totals({ x: readDailyRecords().records.a1['2026-03-05'] }).games, fifthGames.length, 'then every game, once');
+});
+
 test('a forward window that runs over several pages clears each day once, not again on a later page', async () => {
   reset();
   // 25 games on the 5th, after the fill began, so the window takes 3 pages.
