@@ -109,6 +109,19 @@ describe('Daily Records: written on refresh', () => {
     assert.equal(queueNames.q999999, undefined);
   });
 
+  test('stats:get lists the current Accounts whose history fill reached the end', async (t) => {
+    reset(t);
+    store.saveAccounts([
+      { id: 'a1', accountType: 'Main', riotId: 'A#1', region: 'oce', cache: null },
+      { id: 'a2', accountType: 'Smurf', riotId: 'B#1', region: 'oce', cache: null },
+    ]);
+    fs.writeFileSync(path.join(userDataDir, 'dailyRecords.json'), JSON.stringify({
+      records: {},
+      fill: { a1: { back: { start: 870, done: true } }, a2: { back: { start: 10, done: false } }, gone: { back: { done: true } } },
+    }));
+    assert.deepEqual((await invoke(ch.STATS_GET)).historyComplete, ['a1']);
+  });
+
   test('start-up pruning drops records of deleted Accounts, but never on an empty account list', async (t) => {
     reset(t);
     riotFake.fetchImpl = async () => cardData([game(1, 420)]);

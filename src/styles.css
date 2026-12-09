@@ -1272,6 +1272,20 @@ body.compact .live-panel { padding: 8px 10px; }
 .acard-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .acard-sub { font-size: 11px; color: var(--text-dim); }
 .qcard:focus-visible, .acard:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.stats-accounts-count { margin-left: 6px; color: var(--text-dim); font-weight: 600; letter-spacing: 0; }
+/* "Only" sits over the card's trend line, shown on hover or keyboard focus. */
+.acard-row { position: relative; }
+.acard-row > .acard { width: 100%; }
+.acard-only {
+  position: absolute; top: 50%; right: 8px; transform: translateY(-50%);
+  padding: 3px 8px; font-size: 11px; font-weight: 600; border-radius: 6px; cursor: pointer;
+  background: var(--bg-panel); color: var(--text); border: 1px solid var(--border);
+  opacity: 0; pointer-events: none; transition: opacity .12s;
+}
+.acard-row:hover .acard-only, .acard-only:focus-visible { opacity: 1; pointer-events: auto; }
+.acard-only:hover { border-color: var(--gold); color: var(--gold); }
+.acard-only:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.stats-history-note { font-size: 12px; }
 .stats-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .stats-tile { background: var(--bg-panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; }
 .stats-tile-k { font-size: 12px; color: var(--text-dim); }

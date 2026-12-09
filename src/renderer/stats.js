@@ -12,6 +12,7 @@
 import { el, accounts, settings, node } from './shared.js';
 import {
   loadDailyRecords, fillProgress, setFillProgress, queueNames, localDayKey, dayDate, rankSeries, queueTotals, rankTrackedSince,
+  historyStartsOn,
 } from './dailyData.js';
 import {
   lineChart, chartWithLegend, netBars, sparkline, miniBars, rankPoints, lpGained, accountColor, rankText, shortDate,
@@ -136,8 +137,14 @@ export function renderStats() {
   const chosen = selectedAccounts();
   const ids = (chosen.length ? chosen : accounts).map((a) => a.id);
   const days = periodDays(statsState.period, today, ids);
+  // Both panels are rebuilt from scratch: keep the side panel scrolled where
+  // it was and the page where it was, so a click doesn't jump the view.
+  const railTop = el('statsRail').scrollTop || 0;
+  const pageY = window.scrollY || 0;
   renderRail(days);
   renderMain(days, chosen);
+  el('statsRail').scrollTop = railTop;
+  if (window.scrollY !== pageY && typeof window.scrollTo === 'function') window.scrollTo(window.scrollX || 0, pageY);
   renderFillProgress();
 }
 
@@ -185,7 +192,13 @@ function renderRail(days) {
   }, 'Period'));
 
   rail.appendChild(sectionLabel('Queue'));
-  const queues = statsQueues(selectedAccounts().map((a) => a.id), days);
+  // Every Queue any Account played this Period, in that order, with the
+  // picked Accounts' totals (0 where they didn't play it). A list that only
+  // held the picked Accounts' Queues grew and shrank with each pick, moving
+  // everything below it, the Accounts list included, under the pointer.
+  const pickedQueues = new Map(statsQueues(selectedAccounts().map((a) => a.id), days).map((q) => [q.id, q]));
+  const queues = statsQueues(accounts.map((a) => a.id), days)
+    .map((q) => pickedQueues.get(q.id) || { ...q, games: 0, wins: 0, losses: 0, seconds: 0 });
   const allTotals = queues.reduce((s, q) => ({ games: s.games + q.games, seconds: s.seconds + q.seconds }), { games: 0, seconds: 0 });
   const list = node('div', 'qlist');
   const choices = [{ id: 'all', name: 'All Queues', ranked: false, ...allTotals }, ...queues];
@@ -208,11 +221,19 @@ function renderRail(days) {
   rail.appendChild(list);
 
   const head = node('div', 'stats-accounts-head');
-  head.appendChild(sectionLabel('Accounts'));
+  const label = sectionLabel('Accounts');
+  const picked = selectedAccounts().length;
+  label.appendChild(node('span', 'stats-accounts-count', picked === accounts.length ? `${picked}` : `${picked}/${accounts.length}`));
+  head.appendChild(label);
   const quick = node('div', 'seg');
   quick.append(
     toggleButton('seg-btn stats-all', 'All', !statsState.selected, () => {
       statsState.selected = null;
+      saveStatsSelection();
+      renderStats();
+    }),
+    toggleButton('seg-btn stats-none', 'None', picked === 0, () => {
+      statsState.selected = new Set();
       saveStatsSelection();
       renderStats();
     }),
@@ -226,7 +247,24 @@ function renderRail(days) {
   rail.appendChild(head);
 
   const cards = node('div', 'alist');
-  for (const account of accounts) cards.appendChild(accountCard(account, days));
+  for (const account of accounts) {
+    // The card toggles the Account; "Only" beside it picks just this one.
+    // A sibling, not inside the card: a button can't hold a button.
+    const row = node('div', 'acard-row');
+    row.appendChild(accountCard(account, days));
+    const only = node('button', 'acard-only', 'Only');
+    only.type = 'button';
+    only.dataset.account = account.id;
+    only.title = `Show only ${account.riotId || 'this Account'}`;
+    only.setAttribute('aria-label', only.title);
+    only.addEventListener('click', () => {
+      statsState.selected = accounts.length === 1 ? null : new Set([account.id]);
+      saveStatsSelection();
+      renderStats();
+    });
+    row.appendChild(only);
+    cards.appendChild(row);
+  }
   rail.appendChild(cards);
 }
 
@@ -304,6 +342,11 @@ function tiles(list) {
 
 function renderMain(days, chosen) {
   const main = el('statsMain');
+  // With no Account picked the panels give way to one line; holding the
+  // height they had keeps the page from shrinking (and scrolling) under the
+  // pointer. Picking an Account again lets it size to its content.
+  const prevHeight = main.offsetHeight || 0;
+  main.style.minHeight = !chosen.length && accounts.length && prevHeight ? `${prevHeight}px` : '';
   main.innerHTML = '';
   if (!accounts.length) {
     main.appendChild(node('p', 'stats-empty', 'Add an Account to see stats.'));
@@ -316,6 +359,30 @@ function renderMain(days, chosen) {
   const figures = chosen.map((a) => accountFigures(a, days));
   if (LP_QUEUES.includes(statsState.queue)) renderRanked(main, days, figures);
   else renderUnranked(main, days, figures);
+  const note = historyNote(chosen, days);
+  if (note) main.insertBefore(note, main.children[1] || null); // under the tiles
+}
+
+const longDate = (dayKey) => dayDate(dayKey).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+
+// Riot keeps only so much match history (about two years, sometimes less),
+// so games older than an Account's oldest one can't be filled. Said only when
+// the Period reaches back past that day, so a short Period isn't cluttered.
+function historyNote(chosen, days) {
+  const starts = chosen
+    .map((a) => ({ name: (a.riotId || 'Account').split('#')[0], day: historyStartsOn(a.id) }))
+    .filter((s) => s.day && days.length && days[0] < s.day)
+    .sort((a, b) => (a.day < b.day ? -1 : 1));
+  if (!starts.length) return null;
+  const first = starts[0].day;
+  const last = starts[starts.length - 1].day;
+  let text;
+  if (starts.length === 1) text = `Riot's match history for ${starts[0].name} starts ${longDate(first)}.`;
+  else if (first === last) text = `Riot's match history for these Accounts starts ${longDate(first)}.`;
+  else text = `Riot's match history for these Accounts starts between ${longDate(first)} and ${longDate(last)}.`;
+  const p = node('p', 'stats-note stats-history-note', `${text} Older games can't be counted.`);
+  p.title = starts.map((s) => `${s.name}: from ${longDate(s.day)}`).join('\n');
+  return p;
 }
 
 function sumTotals(figures) {

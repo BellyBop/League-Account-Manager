@@ -8,17 +8,20 @@ const channels = require('../ipcChannels');
 const { getAccounts } = require('../lib/store');
 const { readDailyRecords } = require('../lib/dailyRecords');
 const { queueDisplayNames } = require('../lib/queues');
-const { getHistoryFill, setFillProgressListener } = require('../lib/historyFill');
+const { getHistoryFill, setFillProgressListener, reachedHistoryEnd } = require('../lib/historyFill');
 
 function registerStatsIpc() {
   // Records of current Accounts only (a deleted Account's records wait for
-  // the start-up prune), plus a display name for every Queue key known.
+  // the start-up prune), plus a display name for every Queue key known, and
+  // the Accounts whose history fill has reached the end of Riot's match
+  // history (their oldest game is as far back as Riot goes).
   ipcMain.handle(channels.STATS_GET, () => {
     const ids = new Set(getAccounts().map((a) => a.id));
-    const { records } = readDailyRecords();
+    const { records, fill } = readDailyRecords();
     const current = {};
     for (const [id, days] of Object.entries(records)) if (ids.has(id)) current[id] = days;
-    return { records: current, queueNames: queueDisplayNames() };
+    const historyComplete = Object.keys(fill || {}).filter((id) => ids.has(id) && reachedHistoryEnd(fill[id]));
+    return { records: current, queueNames: queueDisplayNames(), historyComplete };
   });
 
   // The history fill's progress: asked for when the Stats tab opens, then

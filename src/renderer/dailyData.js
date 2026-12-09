@@ -5,9 +5,9 @@
 //
 // Interface: loadDailyRecords(), applyRefreshedRecord(accountId, dailyRecord),
 // applyFilledRecords(accountId, days),
-// dailyRecords, queueNames, fillProgress, setFillProgress(p);
+// dailyRecords, queueNames, fillProgress, historyComplete, setFillProgress(p);
 // localDayKey, dayDate, addDays, dayRange, recordsFor, rankSeries, rankProgression,
-// normalQueueKey, queueTotals, rankTrackedSince.
+// normalQueueKey, queueTotals, rankTrackedSince, historyStartsOn.
 // ---------------------------------------------------------------------------
 
 // { [accountId]: { [dayKey]: record } }, records as lib/dailyRecords.js
@@ -18,12 +18,16 @@ export let queueNames = {};
 // The history fill's last progress report, or null before the first.
 export let fillProgress = null;
 
+// Ids of Accounts whose history fill reached the end of Riot's match history.
+export let historyComplete = new Set();
+
 export function setFillProgress(p) { fillProgress = p; }
 
 export async function loadDailyRecords() {
   const result = await window.api.getDailyRecords();
   dailyRecords = (result && result.records) || {};
   queueNames = (result && result.queueNames) || {};
+  historyComplete = new Set(result && Array.isArray(result.historyComplete) ? result.historyComplete : []);
 }
 
 // A refresh just wrote today's record ({ day, record }): keep it without
@@ -197,6 +201,19 @@ export function queueTotals(accountId, days, matches, fivesQueueIds = []) {
     }
   }
   return t;
+}
+
+// The oldest day with games for an Account whose history fill is complete:
+// Riot's match history goes no further back, so nothing before it can be
+// counted. null while the fill is still going (or with no games at all).
+export function historyStartsOn(accountId) {
+  if (!historyComplete.has(accountId)) return null;
+  let earliest = null;
+  for (const [day, rec] of Object.entries(recordsFor(accountId))) {
+    const played = rec && rec.queues && typeof rec.queues === 'object' && Object.keys(rec.queues).length > 0;
+    if (played && (earliest == null || day < earliest)) earliest = day;
+  }
+  return earliest;
 }
 
 // The earliest day any of the Accounts has a rank reading, or null: in
