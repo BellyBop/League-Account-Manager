@@ -27,7 +27,7 @@ describe('backup: Daily Records', () => {
   const plat = { tier: 'PLATINUM', division: 'IV', lp: 3 };
   const day = (games, solo = null, flex = null) => ({
     queues: { solo: { games, wins: games, losses: 0, seconds: games * 1800 } },
-    rank: { solo, flex },
+    rank: { solo, flex, fives: null },
   });
 
   function reset() {
@@ -73,7 +73,7 @@ describe('backup: Daily Records', () => {
     // Now locally: the 1st loses its Flex rank reading and gains a Solo one,
     // the 2nd gets more games, and a new day appears.
     writeDayRecord('a', '2026-03-01', day(5, gold, null));
-    writeDayRecord('a', '2026-03-02', { queues: {}, rank: { solo: null, flex: null } });
+    writeDayRecord('a', '2026-03-02', { queues: {}, rank: { solo: null, flex: null, fives: null } });
     writeDayRecord('a', '2026-03-03', day(1));
     await importFrom(file);
     const days = readDailyRecords().records.a;
@@ -88,7 +88,7 @@ describe('backup: Daily Records', () => {
     const file = await exportTo();
     writeDayRecord('a', '2026-03-01', day(1, gold, plat));
     await importFrom(file);
-    assert.deepEqual(readDailyRecords().records.a['2026-03-01'].rank, { solo: gold, flex: plat });
+    assert.deepEqual(readDailyRecords().records.a['2026-03-01'].rank, { solo: gold, flex: plat, fives: null });
   });
 
   test('hostile values are dropped', async () => {
@@ -128,9 +128,9 @@ describe('backup: Daily Records', () => {
     assert.deepEqual(Object.keys(records.a).sort(), ['2026-03-01', '2026-03-03']);
     assert.deepEqual(records.a['2026-03-01'], {
       queues: { q450: { games: 2, wins: 1, losses: 1, seconds: 2400 } },
-      rank: { solo: null, flex: null },
+      rank: { solo: null, flex: null, fives: null },
     });
-    assert.deepEqual(records.a['2026-03-03'].rank, { solo: { tier: 'MASTER', division: null, lp: 99 }, flex: null });
+    assert.deepEqual(records.a['2026-03-03'].rank, { solo: { tier: 'MASTER', division: null, lp: 99 }, flex: null, fives: null });
   });
 
   test('old backups without records still restore, and local records stay', async () => {

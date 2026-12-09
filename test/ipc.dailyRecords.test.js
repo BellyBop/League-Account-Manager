@@ -62,7 +62,7 @@ describe('Daily Records: written on refresh', () => {
         solo: { games: 1, wins: 1, losses: 0, seconds: 1800 },
         q450: { games: 1, wins: 0, losses: 1, seconds: 1000 },
       },
-      rank: { solo: { tier: 'GOLD', division: 'II', lp: 50 }, flex: null },
+      rank: { solo: { tier: 'GOLD', division: 'II', lp: 50 }, flex: null, fives: null },
     });
 
     riotFake.fetchImpl = async () => cardData(

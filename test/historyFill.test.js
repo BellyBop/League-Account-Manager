@@ -113,13 +113,13 @@ test('fills past days to the end of history and marks the Account done', async (
 test('never writes rank: a day the refresh wrote keeps its rank, filled days have none', async () => {
   reset();
   const gold = { tier: 'GOLD', division: 'II', lp: 40 };
-  writeDayRecord('a1', '2026-03-05', { queues: {}, rank: { solo: gold, flex: null } });
+  writeDayRecord('a1', '2026-03-05', { queues: {}, rank: { solo: gold, flex: null, fives: null } });
   const { fill } = makeFill(fakeRiot(makeHistory(12)));
   await drain(fill);
   const days = readDailyRecords().records.a1;
   assert.deepEqual(days['2026-03-05'].rank.solo, gold);
   for (const [day, rec] of Object.entries(days)) {
-    if (day !== '2026-03-05') assert.deepEqual(rec.rank, { solo: null, flex: null }, day);
+    if (day !== '2026-03-05') assert.deepEqual(rec.rank, { solo: null, flex: null, fives: null }, day);
   }
 });
 
@@ -199,7 +199,7 @@ test('a day that already had games (a restore, or a capped refresh) is rebuilt f
   reset();
   const history = makeHistory(30);
   const gold = { tier: 'GOLD', division: 'I', lp: 2 };
-  writeDayRecord('a1', '2026-03-03', { queues: { solo: { games: 1, wins: 1, losses: 0, seconds: 9 } }, rank: { solo: gold, flex: null } });
+  writeDayRecord('a1', '2026-03-03', { queues: { solo: { games: 1, wins: 1, losses: 0, seconds: 9 } }, rank: { solo: gold, flex: null, fives: null } });
   const { fill } = makeFill(fakeRiot(history));
   await drain(fill);
   const day = readDailyRecords().records.a1['2026-03-03'];
@@ -211,7 +211,7 @@ test('a day that already had games (a restore, or a capped refresh) is rebuilt f
 
 test('a restored day older than Riot has history for is kept as it was', async () => {
   reset();
-  const restored = { queues: { solo: { games: 9, wins: 9, losses: 0, seconds: 9 } }, rank: { solo: null, flex: null } };
+  const restored = { queues: { solo: { games: 9, wins: 9, losses: 0, seconds: 9 } }, rank: { solo: null, flex: null, fives: null } };
   writeDayRecord('a1', '2024-01-03', restored);
   const { fill } = makeFill(fakeRiot(makeHistory(30)));
   await drain(fill);
@@ -225,7 +225,7 @@ test('after midnight, the days since the fill began are rebuilt from match histo
   await drain(fill);
   // The 5th's refresh wrote a partial day (one game) with its rank...
   const gold = { tier: 'GOLD', division: 'I', lp: 2 };
-  writeDayRecord('a1', '2026-03-05', { queues: { solo: { games: 1, wins: 1, losses: 0, seconds: 1800 } }, rank: { solo: gold, flex: null } });
+  writeDayRecord('a1', '2026-03-05', { queues: { solo: { games: 1, wins: 1, losses: 0, seconds: 1800 } }, rank: { solo: gold, flex: null, fives: null } });
   // ...then more was played that evening, and it's now the 6th.
   const later = [
     { matchId: 'OC1_2001', queueId: 450, win: true, remake: false, durationSec: 1200, gameEndTimestamp: NOW + 8 * HOUR },

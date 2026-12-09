@@ -33,7 +33,7 @@ The Account currently signed in to the Riot Client on this PC.
 _Avoid_: active account, current account, logged-in account
 
 **Daily Record**:
-A saved summary of one Account's day: for each Queue it played, that day's wins, losses and playtime, and the Solo/Duo and Flex rank it ended the day on (Ranked 5s has no rank to read, so only its games count). Rank history and stats are built from Daily Records.
+A saved summary of one Account's day: for each Queue it played, that day's wins, losses and playtime, and the Solo/Duo, Flex and Ranked 5s rank it ended the day on. Rank history and stats are built from Daily Records.
 _Avoid_: snapshot, history entry, log (the LP log is a different thing)
 
 **Queue**:

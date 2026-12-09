@@ -144,6 +144,14 @@ test('a ranked Queue shows the LP panels; the chart notes when rank tracking beg
   assert.match(tiles[4], /Best day/);
 });
 
+test('Ranked 5s has LP, so it gets the LP panels', () => {
+  seed();
+  R.run("statsState.queue = 'fives'");
+  R.renderStats();
+  for (const cls of ['stats-lp-chart', 'stats-net-bars', 'stats-weekday']) assert.ok(one(main(), cls), cls);
+  assert.equal(one(main(), 'stats-playtime'), undefined);
+});
+
 test('the LP gained / Rank toggle switches the chart\'s axis', () => {
   seed();
   const axis = () => one(main(), 'stats-lp-chart').querySelectorAll('text').filter((t) => t.getAttribute('class') === 'chart-axis').map((t) => t.textContent);
@@ -153,7 +161,7 @@ test('the LP gained / Rank toggle switches the chart\'s axis', () => {
 });
 
 test('an unranked Queue or All Queues hides the LP panels and shows Playtime by Queue', () => {
-  for (const queue of ['name:ARAM', 'all', 'fives']) {
+  for (const queue of ['name:ARAM', 'all']) {
     seed();
     R.run(`statsState.queue = '${queue}'`);
     R.renderStats();
@@ -213,6 +221,17 @@ test('the progress line shows filling, paused and done', () => {
   R.run('setFillProgress({ accountsDone: 2, accountsTotal: 2, gamesScanned: 300, paused: false })');
   R.renderFillProgress();
   assert.match(line(), /History complete · 300 games/);
+});
+
+test('fill progress that arrives before the Stats panel is drawn is ignored, not thrown', () => {
+  const real = R.document.getElementById;
+  R.document.getElementById = (id) => (id === 'statsProgress' ? null : real(id));
+  try {
+    R.run('setFillProgress({ accountsDone: 0, accountsTotal: 2, gamesScanned: 0, paused: false })');
+    assert.doesNotThrow(() => R.renderFillProgress());
+  } finally {
+    R.document.getElementById = real;
+  }
 });
 
 test('no Accounts selected asks for one instead of drawing empty panels', () => {
