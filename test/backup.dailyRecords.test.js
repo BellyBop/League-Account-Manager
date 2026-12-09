@@ -82,6 +82,21 @@ describe('backup: Daily Records', () => {
     assert.deepEqual(days['2026-03-03'], day(1));
   });
 
+  test('a day with games on both sides keeps whichever has more, rank merged as before', async () => {
+    reset();
+    writeDayRecord('a', '2026-03-01', day(6, null, plat));
+    writeDayRecord('a', '2026-03-02', day(1));
+    const file = await exportTo();
+    // Locally, the 1st now has only part of its games (a capped refresh),
+    // and the 2nd has more than the backup.
+    writeDayRecord('a', '2026-03-01', day(2, gold));
+    writeDayRecord('a', '2026-03-02', day(4));
+    await importFrom(file);
+    const days = readDailyRecords().records.a;
+    assert.deepEqual(days['2026-03-01'], day(6, gold, plat), 'the backup\'s fuller day, local Solo rank kept');
+    assert.deepEqual(days['2026-03-02'], day(4), 'the local fuller day');
+  });
+
   test('a backup never replaces a local non-null rank with null', async () => {
     reset();
     writeDayRecord('a', '2026-03-01', day(1));
