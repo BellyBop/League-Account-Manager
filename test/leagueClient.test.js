@@ -204,7 +204,7 @@ describe('League Client API', () => {
     assert.equal(res.lpDelta.remake, true);
     assert.equal(res.lpDelta.lpChange, null);
     const rankedReads = lcu.calls.filter((c) => c === '/lol-ranked/v1/current-ranked-stats').length;
-    assert.equal(rankedReads, 1 /* pre */ + 4 /* post + 3 retries */);
+    assert.equal(rankedReads, 1 /* Decay, read on sign-in */ + 1 /* pre */ + 4 /* post + 3 retries */);
   });
 
   test('record updated before LP: keeps retrying until the LP lands', async (t) => {
@@ -360,6 +360,51 @@ describe('League Client API', () => {
       assert.equal(res.signedIn, true);
       assert.equal(res.region, expected, JSON.stringify(regionLocale));
     }
+  });
+
+  // Decay (GLOSSARY.md). The warnings object's shape is from a live 2026-12
+  // client on a Diamond III Account:
+  // "warnings":{"daysUntilDecay":12,"demotionWarning":0,"displayDecayWarning":false,"timeUntilInactivityStatusChanges":-1}
+  const warned = (tier, daysUntilDecay) => ({
+    ...entry(tier, 'III', 7, 215, 195),
+    queueType: 'RANKED_SOLO_5x5',
+    warnings: { daysUntilDecay, demotionWarning: 0, displayDecayWarning: false, timeUntilInactivityStatusChanges: -1 },
+  });
+
+  test('Days Until Decay is read for a Diamond+ Solo/Duo entry', async () => {
+    await resetClient();
+    lcu.rankedQueue = [{ RANKED_SOLO_5x5: warned('DIAMOND', 12), RANKED_FLEX_SR: warned('MASTER', 3) }];
+    const res = await getCurrentSummoner(false);
+    assert.equal(res.decay.daysUntilDecay, 12, 'Solo/Duo only, never Flex');
+    assert.equal(typeof res.decay.readAt, 'number');
+  });
+
+  test('no Decay reading below Diamond, without a warnings object, or when the read fails', async () => {
+    for (const queueMap of [
+      { RANKED_SOLO_5x5: warned('EMERALD', 12) },
+      { RANKED_SOLO_5x5: entry('DIAMOND', 'IV', 0, 1, 1) },
+      { RANKED_SOLO_5x5: { ...warned('DIAMOND', 12), warnings: { daysUntilDecay: -1 } } },
+      { RANKED_FLEX_SR: warned('DIAMOND', 12) },
+    ]) {
+      await resetClient();
+      lcu.rankedQueue = [queueMap];
+      assert.equal((await getCurrentSummoner(false)).decay, null, JSON.stringify(queueMap));
+    }
+    await resetClient();
+    lcu.rankedFails = true;
+    assert.equal((await getCurrentSummoner(false)).decay, null);
+  });
+
+  test('Days Until Decay is re-read on sign-in and on a forced refresh, not every poll', async () => {
+    await resetClient();
+    lcu.rankedQueue = [{ RANKED_SOLO_5x5: warned('DIAMOND', 12) }];
+    await getCurrentSummoner(false);
+    lcu.rankedQueue = [{ RANKED_SOLO_5x5: warned('DIAMOND', 13) }];
+    lcu.calls = [];
+    const again = await getCurrentSummoner(false);
+    assert.equal(again.decay.daysUntilDecay, 12, 'the poll right after keeps the cached reading');
+    assert.ok(!lcu.calls.includes('/lol-ranked/v1/current-ranked-stats'));
+    assert.equal((await getCurrentSummoner(true)).decay.daysUntilDecay, 13, 'a forced refresh reads again');
   });
 });
 

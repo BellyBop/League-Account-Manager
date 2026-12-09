@@ -605,6 +605,24 @@ body {
   background: color-mix(in srgb, #e8b04a 10%, transparent);
 }
 .card.card-suspended { border-color: color-mix(in srgb, var(--loss) 60%, var(--border)); }
+
+/* ---------- Decay warning (Diamond+ Solo/Duo); icon + text, colour is extra ---------- */
+.decay-warning {
+  font-size: 12.5px;
+  font-weight: 600;
+  border-radius: 8px;
+  padding: 6px 10px;
+  border: 1px solid;
+  cursor: help;
+  color: #e8b04a;
+  border-color: color-mix(in srgb, #e8b04a 50%, transparent);
+  background: color-mix(in srgb, #e8b04a 10%, transparent);
+}
+.decay-warning.decay-urgent {
+  color: var(--loss);
+  border-color: color-mix(in srgb, var(--loss) 55%, transparent);
+  background: color-mix(in srgb, var(--loss) 12%, transparent);
+}
 .card-loading { font-size: 13px; color: var(--text-dim); }
 
 /* ---------- Empty state ---------- */

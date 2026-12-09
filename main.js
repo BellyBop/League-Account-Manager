@@ -17,7 +17,7 @@ const { createTray, hasTray } = require('./lib/tray');
 const { registerTrayIpc } = require('./ipc/trayIpc');
 const { registerLiveGameIpc } = require('./ipc/liveGameIpc');
 
-const { checkApiKeyExpiry } = require('./lib/notifications');
+const { checkApiKeyExpiry, checkDecayNotifications } = require('./lib/notifications');
 const { refreshMasteryIfStale } = require('./lib/mastery');
 const { runAutoBackupIfDue } = require('./lib/backup');
 const { runCloudBackupIfDue } = require('./lib/cloudBackup');
@@ -161,6 +161,10 @@ app.whenReady().then(() => {
   runAutoBackupIfDue();
   runCloudBackupIfDue();
   setInterval(checkApiKeyExpiry, 5 * 60 * 1000);
+  // Decay counts down by local day: a half-hourly check catches a new day soon
+  // after midnight (or after waking from sleep) without nagging.
+  checkDecayNotifications();
+  setInterval(() => checkDecayNotifications(), 30 * 60 * 1000);
   setInterval(() => refreshMasteryIfStale(false), 6 * HOUR);
   setInterval(runAutoBackupIfDue, 6 * HOUR);
   setInterval(runCloudBackupIfDue, 6 * HOUR);

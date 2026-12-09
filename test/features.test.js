@@ -455,6 +455,16 @@ describe('features: CSV, playtime and settings edge cases', () => {
     assert.deepEqual(store.getSettings().lootVisible, []);
   });
 
+  test('decayNotify (Decay notifications) is off until turned on, and saved as a boolean only', () => {
+    wipe();
+    assert.equal(store.getSettings().decayNotify, false);
+    assert.equal(invoke(ch.SETTINGS_GET).decayNotify, false);
+    invoke(ch.SETTINGS_SAVE, { decayNotify: 'yes' });
+    assert.equal(store.getSettings().decayNotify, false);
+    invoke(ch.SETTINGS_SAVE, { decayNotify: true });
+    assert.equal(store.getSettings().decayNotify, true);
+  });
+
   // --- Settings payload parity -------------------------------------------------------
 
   test('every key the renderer sends through saveSettings is accepted by settings:save', () => {
@@ -477,6 +487,7 @@ describe('features: CSV, playtime and settings edge cases', () => {
       compactView: true, zoomLevel: 1.5, cloudBackupEnabled: true, localBackupIncludePasswords: true,
       cloudBackupIncludePasswords: true, defaultRegion: 'euw', launchOnStartup: true, autoUpdateCheck: false,
       closeToTray: true, apiKey: 'RGAPI-new', accentColor: 'green', theme: 'slate', lootVisible: ['keys', 'chests'],
+      decayNotify: true,
     };
     for (const k of keys) {
       assert.ok(Object.prototype.hasOwnProperty.call(sample, k), `renderer sends "${k}" — add it to this test`);

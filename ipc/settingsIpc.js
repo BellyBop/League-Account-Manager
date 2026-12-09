@@ -43,6 +43,7 @@ const ZOOM_MAX = 8;
 const BOOLEAN_SETTINGS = [
   'compactView',
   'closeToTray',
+  'decayNotify',
   'launchOnStartup',
   'autoUpdateCheck',
   'cloudBackupEnabled',

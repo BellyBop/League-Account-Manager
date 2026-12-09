@@ -34,6 +34,7 @@ export async function refreshOne(id) {
     account.goalProgress = result.goalProgress;
     account.netLpToday = result.netLpToday;
     account.playtimeToday = result.playtimeToday;
+    account.decayState = result.decayState || null;
     // The main process may have just learned a Ranked 5s queue ID — pick it
     // up now rather than at the next launch (labels/dimming in Last 5 games).
     if (Array.isArray(result.fivesQueueIds)) settings.fivesQueueIds = result.fivesQueueIds;

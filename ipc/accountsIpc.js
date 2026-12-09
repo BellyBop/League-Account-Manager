@@ -11,6 +11,7 @@ const { computeNetLpToday } = require('../lib/lpLog');
 const { encryptPassword, decryptPassword, sanitizeAccount } = require('../lib/accountSecrets');
 const { identityKey, identityRefusal, duplicateRefusal } = require('../lib/accountIdentity');
 const { DEFAULT_ACCOUNT_TYPE } = require('../lib/constants');
+const { decayState } = require('../lib/decay');
 
 const CLIPBOARD_CLEAR_DELAY_MS = 30 * 1000;
 const UNDO_DELETE_WINDOW_MS = 60 * 1000;
@@ -46,6 +47,12 @@ const recentlyDeleted = new Map(); // id -> { account, index, timer }
 // from the clipboard if the 30s auto-clear hasn't fired yet.
 let pendingClipboardPassword = null;
 
+// What the renderer gets for an Account: no password blob (sanitizeAccount),
+// plus its Decay state as of now (lib/decay.js), which the card shows as is.
+function accountForRenderer(account) {
+  return { ...sanitizeAccount(account), decayState: decayState(account, Date.now()) };
+}
+
 function clearCopiedPassword() {
   if (pendingClipboardPassword && clipboard.readText() === pendingClipboardPassword) clipboard.clear();
   pendingClipboardPassword = null;
@@ -57,7 +64,7 @@ function registerAccountsIpc() {
   // yesterday's stale total instead of resetting. Recompute it fresh from
   // the log (which is already date-filtered) on every fetch instead.
   //
-  // sanitizeAccount strips each account's encrypted password blob before it
+  // accountForRenderer strips each account's encrypted password blob before it
   // reaches the renderer — every handler below that returns account data
   // does the same, so the ciphertext never leaves the main process.
   ipcMain.handle(channels.ACCOUNTS_GET, () => {
@@ -65,7 +72,7 @@ function registerAccountsIpc() {
     for (const account of accounts) {
       account.netLpToday = computeNetLpToday(account);
     }
-    return accounts.map(sanitizeAccount);
+    return accounts.map(accountForRenderer);
   });
 
   ipcMain.handle(channels.ACCOUNTS_ADD, (_e, account) => {
@@ -87,7 +94,7 @@ function registerAccountsIpc() {
     if (refusal) return { ok: false, error: refusal };
     accounts.push(added);
     saveAccounts(accounts);
-    return { ok: true, accounts: accounts.map(sanitizeAccount) };
+    return { ok: true, accounts: accounts.map(accountForRenderer) };
   });
 
   ipcMain.handle(channels.ACCOUNTS_UPDATE, (_e, { id, changes } = {}) => {
@@ -108,13 +115,13 @@ function registerAccountsIpc() {
       accounts[idx] = merged;
       saveAccounts(accounts);
     }
-    return { ok: true, accounts: accounts.map(sanitizeAccount) };
+    return { ok: true, accounts: accounts.map(accountForRenderer) };
   });
 
   ipcMain.handle(channels.ACCOUNTS_DELETE, (_e, id) => {
     const all = getAccounts();
     const index = all.findIndex((a) => a.id === id);
-    if (index === -1) return all.map(sanitizeAccount);
+    if (index === -1) return all.map(accountForRenderer);
     const [account] = all.splice(index, 1);
     saveAccounts(all);
 
@@ -128,7 +135,7 @@ function registerAccountsIpc() {
     const timer = setTimeout(() => recentlyDeleted.delete(id), UNDO_DELETE_WINDOW_MS);
     if (timer.unref) timer.unref();
     recentlyDeleted.set(id, { account, index, sharedKeyIds, timer });
-    return all.map(sanitizeAccount);
+    return all.map(accountForRenderer);
   });
 
   // Undo for the above — re-inserts the exact stored account (same id,
@@ -161,7 +168,7 @@ function registerAccountsIpc() {
       accounts.splice(Math.min(stash.index, accounts.length), 0, stash.account);
       saveAccounts(accounts);
     }
-    return { ok: true, accounts: accounts.map(sanitizeAccount) };
+    return { ok: true, accounts: accounts.map(accountForRenderer) };
   });
 
   // Persists a manual drag-to-reorder — orderedIds is every account id in its
@@ -179,7 +186,7 @@ function registerAccountsIpc() {
     }
     reordered.push(...byId.values());
     saveAccounts(reordered);
-    return reordered.map(sanitizeAccount);
+    return reordered.map(accountForRenderer);
   });
 
   ipcMain.handle(channels.ACCOUNTS_SET_GOAL, (_e, { id, tier, division } = {}) => {

@@ -142,6 +142,22 @@ describe('accounts IPC', () => {
       assert.equal(got.netLpToday.flex.total, 12);
     });
 
+    await t.test('every Account sent to the renderer carries its Decay state as of now', (t) => {
+      t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 2, 5, 3) });
+      addAccount({ riotId: 'A#1' });
+      const list = addAccount({ riotId: 'B#2' });
+      assert.equal(list[0].decayState, null, 'no rank yet');
+      const accounts = store.getAccounts();
+      accounts[0].cache = { solo: { tier: 'MASTER', rank: 'I', lp: 10, inactive: false }, games: [] };
+      accounts[0].decay = { daysUntilDecay: 10, readAt: Date.now() - 2 * 24 * 3600 * 1000, lastSoloGameAt: null };
+      accounts[1].cache = { solo: { tier: 'DIAMOND', rank: 'IV', lp: 0, inactive: true }, games: [] };
+      store.saveAccounts(accounts);
+      const [a, b] = invoke(ch.ACCOUNTS_GET);
+      assert.deepEqual(a.decayState, { kind: 'countdown', daysLeft: 8 });
+      assert.deepEqual(b.decayState, { kind: 'decaying' });
+      assert.deepEqual(invoke(ch.ACCOUNTS_REORDER, [b.id, a.id])[0].decayState, { kind: 'decaying' });
+    });
+
     await t.test('reorder keeps unknown ids out and appends accounts missing from the list', () => {
       addAccount({ riotId: 'A#1' });
       addAccount({ riotId: 'B#2' });

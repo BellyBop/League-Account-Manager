@@ -23,6 +23,11 @@ read your public match/rank data — everything else stays on your machine.
 - **Honor level and penalties:** each card shows the account's honor level, and a warning
   when it's **suspended, permanently banned, or chat/voice restricted**, with when it ends.
   The warning clears itself once the penalty runs out
+- **Decay warnings** for Diamond+ accounts: Days Until Decay is read from the League Client
+  while the account is signed in and counted down after you sign out. The card warns at 7 or
+  fewer days, says **Decaying** when it has no reading and Riot marks the account inactive, and asks you to sign in
+  when a newer Solo/Duo game means the countdown is out of date. Optionally, a desktop
+  notification at 3 or fewer days (**⚙ Settings**), at most once a day per account
 - **Notes**, **custom tags** (e.g. "flex only", "fresh 30", "duo account"), **favorites**,
   drag-to-reorder, and a compact or wide layout
 - **Top mastery** across all your accounts, and a **roster** count by rank
@@ -174,8 +179,8 @@ data automatically; use **↻** to refresh.
 - `lib/` — domain logic: storage, rank math, match history, goals, notifications,
   mastery, backups, tags, CSV export, tray, auto-update, the live game view, Loot
   (`loot.js`: the stored shape, its restore sanitiser and the `lootVisible` default),
-  and the local League Client (LCU) / Riot Client integration (collections, Loot,
-  honor, penalties)
+  Decay (`decay.js`: the countdown, stale check and notification rule), and the local
+  League Client (LCU) / Riot Client integration (collections, Loot, Decay, honor, penalties)
   - `lib/riotApi/` — all outbound Riot API calls; the API key never leaves the main
     process: `http.js` (`riotGet` and response parsing, the only way out to the API,
     and the key check), `dataDragon.js` (static data and icon URLs), `accountData.js`
@@ -185,7 +190,7 @@ data automatically; use **↻** to refresh.
     widget), behind `index.js`
   - `lib/leagueClient/` — the local League Client (LCU): `connection.js` (lockfile and
     the LCU HTTP helpers every other part goes through), `inventory.js` (wallet and
-    collection), `loot.js` (Loot, read in the same pass as the wallet), `standing.js` (honor and penalties), `gameflow.js` (game flow and
+    collection), `loot.js` (Loot, read in the same pass as the wallet), `standing.js` (honor and penalties), `decay.js` (Days Until Decay), `gameflow.js` (game flow and
     per-game LP capture), `signedInPoll.js` (the regular poll of the Signed-in Account) and `liveGameContext.js`
     (read-only champ select for the live game panel), behind `index.js`
 - `preload.js` — the sandboxed bridge between the UI and the main process
@@ -203,6 +208,7 @@ data automatically; use **↻** to refresh.
       roster distribution
     - `cards.js` — one card per Account, drag-to-reorder, notes drafts
     - `loot.js` — the Loot row on each card and its checklist in Settings
+    - `decay.js` — the Decay warning on Diamond+ cards
     - `accountActions.js` — refresh, sign in, copy password, delete with Undo
     - `accountModal.js` — the add/edit account modal and its tag editor
     - `modals.js` — what every modal shares: close routing and focus handling

@@ -1,7 +1,8 @@
 // ---------------------------------------------------------------------------
-// Account cards: builds one card per Account (head and actions, rank row,
-// Today strip, goal, last LP change, inventory, Loot, recent games, notes) plus
-// drag-to-reorder and the notes drafts that survive a re-render.
+// Account cards: builds one card per Account (head and actions, Decay
+// warning, rank row, Today strip, goal, last LP change, inventory, Loot,
+// recent games, notes) plus drag-to-reorder and the notes drafts that survive
+// a re-render.
 //
 // Interface: buildCard(account) -> element; captureNoteDrafts() /
 // restoreNoteDrafts(drafts) around a rebuild of the card list.
@@ -18,6 +19,7 @@ import { copyAccountPassword, deleteAccount, refreshOne, signInAccount } from '.
 import { render } from './accountList.js';
 import { openCollectionModal } from './collection.js';
 import { buildLootBlock } from './loot.js';
+import { buildDecayWarning } from './decay.js';
 import { isTagFiltered, toggleTagFilter } from './filters.js';
 import { openGameModal } from './gameDetails.js';
 import { todayBadge } from './today.js';
@@ -222,6 +224,10 @@ export function buildCard(account) {
       card.classList.add('card-suspended');
     }
   }
+
+  // ---- Decay warning (Diamond+ Solo/Duo) ----
+  const decayWarning = buildDecayWarning(account);
+  if (decayWarning) card.appendChild(decayWarning);
 
   // ---- Body: either error, loading, or the data ----
   // A missing/expired key already gets one unmissable banner at the top of
