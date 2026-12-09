@@ -340,39 +340,87 @@ export function chartWithLegend(chart, series) {
   return wrap;
 }
 
+// 10, 20, 25, 50, 100, 200, 250, … : the smallest of those at or above v.
+function niceCeil(v) {
+  const p = 10 ** Math.floor(Math.log10(v));
+  for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p;
+  return 10 * p;
+}
+
+// Fewest days the bars zoom in to, so a single day isn't one huge bar.
+const NET_BARS_MIN_DAYS = 7;
+
 /**
  * Net LP per day: diverging bars around zero, win ink up, loss ink down.
- * @param {object} opts { days, values, details?(i) -> tooltip rows }
+ * Zoomed to the days from the first to the last with LP (at least a week),
+ * so a long Period isn't mostly empty, and each side of zero is scaled to
+ * its own biggest day, so one big day doesn't flatten the rest. The whole
+ * plot is one hover target: the day nearest the pointer is highlighted and
+ * its tooltip shown.
+ * @param {object} opts { days, values, details?(i) -> tooltip rows } (i indexes `days`)
  */
 export function netBars({ days, values, details, width = 640, height = 180 }) {
   const svg = svgRoot(width, height, 'Net LP per day');
-  const pad = { l: 44, r: 8, t: 8, b: 22 };
-  const m = Math.max(20, ...values.map((v) => Math.abs(v || 0)));
-  const Y = (v) => pad.t + (1 - (v + m) / (2 * m)) * (height - pad.t - pad.b);
-  const bw = (width - pad.l - pad.r) / Math.max(1, days.length);
-  for (const v of [m, 0, -m]) {
+  let from = values.findIndex((v) => v);
+  if (from === -1) {
+    svgText(svg, { x: width / 2, y: height / 2, 'text-anchor': 'middle', class: 'chart-empty' }, 'No LP gained or lost in this Period');
+    return svg;
+  }
+  let to = values.length - 1;
+  while (!values[to]) to -= 1;
+  while (to - from + 1 < NET_BARS_MIN_DAYS && (from > 0 || to < values.length - 1)) {
+    if (to < values.length - 1) to += 1;
+    if (to - from + 1 < NET_BARS_MIN_DAYS && from > 0) from -= 1;
+  }
+  const n = to - from + 1;
+  const shown = values.slice(from, to + 1);
+
+  const maxUp = Math.max(0, ...shown);
+  const maxDown = Math.max(0, ...shown.map((v) => -(v || 0)));
+  const top = niceCeil(Math.max(10, maxUp || maxDown / 4));
+  const bottom = niceCeil(Math.max(10, maxDown || maxUp / 4));
+  const pad = { l: 48, r: 8, t: 10, b: 24 };
+  const plotW = width - pad.l - pad.r;
+  const plotH = height - pad.t - pad.b;
+  const Y = (v) => pad.t + ((top - v) / (top + bottom)) * plotH;
+  const bw = plotW / n;
+
+  for (const v of [top, top / 2, 0, -bottom / 2, -bottom]) {
     svgEl('line', { x1: pad.l, x2: width - pad.r, y1: Y(v), y2: Y(v), class: v === 0 ? 'chart-grid chart-zero' : 'chart-grid' }, svg);
     svgText(svg, { x: pad.l - 6, y: Y(v) + 4, 'text-anchor': 'end', class: 'chart-axis' }, signed(v));
   }
-  values.forEach((v, i) => {
-    if (v) {
-      const top = Math.min(Y(v), Y(0));
-      svgEl('rect', {
-        x: pad.l + i * bw + 1, y: top, width: Math.max(1, bw - 2), height: Math.max(1, Math.abs(Y(v) - Y(0))),
-        rx: Math.min(4, bw / 3), class: `chart-bar ${v > 0 ? 'chart-bar-up' : 'chart-bar-down'}`,
-      }, svg);
-    }
-    const hit = svgEl('rect', { x: pad.l + i * bw, y: pad.t, width: bw, height: height - pad.t - pad.b, class: 'chart-hit' }, svg);
-    hit.addEventListener('mousemove', (evt) => {
-      const rows = [{ label: 'Net LP', value: signed(v || 0), cls: v > 0 ? 'pos' : v < 0 ? 'neg' : '' }];
-      showChartTip(evt, shortDate(days[i]), details ? rows.concat(details(i)) : rows);
-    });
-    hit.addEventListener('mouseleave', hideChartTip);
+  const band = svgEl('rect', { y: pad.t, width: bw, height: plotH, class: 'chart-hover-band', visibility: 'hidden' }, svg);
+  const barW = Math.max(2, Math.min(28, bw * 0.7));
+  shown.forEach((v, k) => {
+    if (!v) return;
+    svgEl('rect', {
+      x: pad.l + k * bw + (bw - barW) / 2, y: Math.min(Y(v), Y(0)), width: barW, height: Math.max(1, Math.abs(Y(v) - Y(0))),
+      rx: Math.min(3, barW / 3), class: `chart-bar ${v > 0 ? 'chart-bar-up' : 'chart-bar-down'}`,
+    }, svg);
   });
-  if (days.length) {
-    svgText(svg, { x: pad.l, y: height - 5, class: 'chart-axis' }, shortDate(days[0]));
-    svgText(svg, { x: width - pad.r, y: height - 5, 'text-anchor': 'end', class: 'chart-axis' }, shortDate(days[days.length - 1]));
+
+  // Up to five dates along the bottom, first and last included.
+  for (const k of tickIndexes(n)) {
+    const anchor = tickAnchor(k, n);
+    const x = anchor === 'start' ? pad.l : anchor === 'end' ? width - pad.r : pad.l + (k + 0.5) * bw;
+    svgText(svg, { x, y: height - 6, 'text-anchor': anchor, class: 'chart-axis' }, shortDate(days[from + k]));
   }
+
+  const hit = svgEl('rect', { x: pad.l, y: pad.t, width: plotW, height: plotH, class: 'chart-hit' }, svg);
+  hit.addEventListener('mousemove', (evt) => {
+    if (!svg.getBoundingClientRect) return;
+    const k = Math.max(0, Math.min(n - 1, Math.floor((svgPointerX(svg, evt, width) - pad.l) / bw)));
+    const i = from + k;
+    const v = values[i];
+    band.setAttribute('x', pad.l + k * bw);
+    band.setAttribute('visibility', 'visible');
+    const rows = [{ label: 'Net LP', value: signed(v || 0), cls: v > 0 ? 'pos' : v < 0 ? 'neg' : '' }];
+    showChartTip(evt, shortDate(days[i]), details ? rows.concat(details(i)) : rows);
+  });
+  hit.addEventListener('mouseleave', () => {
+    hideChartTip();
+    band.setAttribute('visibility', 'hidden');
+  });
   return svg;
 }
 

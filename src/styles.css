@@ -1133,6 +1133,7 @@ body.compact .live-panel { padding: 8px 10px; }
 .chart-dot { stroke: var(--bg-panel); stroke-width: 2; }
 .chart-cross { stroke: var(--text-dim); stroke-dasharray: 3 3; }
 .chart-hit { fill: transparent; }
+.chart-hover-band { fill: var(--text-dim); fill-opacity: 0.12; }
 .chart-bar-up { fill: var(--win); }
 .chart-bar-down { fill: var(--loss); }
 .chart-spark { display: block; flex: none; }

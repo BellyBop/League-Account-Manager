@@ -107,6 +107,31 @@ test('rendering (fake DOM)', async (t) => {
     assert.deepEqual(bars.map((b) => b.getAttribute('class')), ['chart-bar chart-bar-up', 'chart-bar chart-bar-down', 'chart-bar chart-bar-up']);
   });
 
+  await t.test('net LP bars zoom to the days with LP, scale each side on its own, and hover the nearest day', () => {
+    const many = R.dayRange(R.addDays(R.localDayKey(), -99), R.localDayKey());
+    const values = many.map((_, i) => (i === 90 ? 240 : i === 92 ? -30 : i === 95 ? 20 : 0));
+    const svg = R.netBars({ days: many, values, details: (i) => [{ label: 'day', value: String(i) }] });
+    const dates = svg.querySelectorAll('text').filter((n) => n.getAttribute('class') === 'chart-axis' && !/^[+-]?\d+$/.test(n.textContent)).map((n) => n.textContent);
+    assert.equal(dates[0], R.shortDate(many[90]), 'starts at the first day with LP, not the Period start');
+    assert.equal(dates[dates.length - 1], R.shortDate(many[96]), 'at least a week shown');
+    const labels = svg.querySelectorAll('text').map((n) => n.textContent);
+    assert.ok(labels.includes('+250') && labels.includes('-50'), `each side scaled to its own biggest day: ${labels.join(',')}`);
+
+    svg.getBoundingClientRect = () => ({ left: 0, width: 640 });
+    const hit = svg.querySelectorAll('rect').find((r) => r.getAttribute('class') === 'chart-hit');
+    const bw = (640 - 48 - 8) / 7;
+    hit.dispatch('mousemove', { clientX: 48 + 2.5 * bw, clientY: 10 }); // the third day shown: index 92
+    const band = svg.querySelectorAll('rect').find((r) => r.getAttribute('class') === 'chart-hover-band');
+    assert.equal(band.getAttribute('visibility'), 'visible');
+    const tip = R.run('chartTipEl');
+    assert.match([tip.textContent, ...tip.descendants().map((c) => c.textContent)].join(' '), /-30.*92/);
+  });
+
+  await t.test('net LP bars with no LP say so', () => {
+    const svg = R.netBars({ days, values: [0, 0, 0, 0] });
+    assert.match(svg.querySelectorAll('text').map((n) => n.textContent).join(' '), /No LP gained or lost/);
+  });
+
   await t.test('sparkline and mini bars', () => {
     assert.equal(R.sparkline([1, null, 3], '#e76624').querySelectorAll('path').length, 1);
     assert.equal(R.sparkline([null, null], '#e76624').querySelectorAll('path').length, 0);
