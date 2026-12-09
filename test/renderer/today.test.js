@@ -16,8 +16,8 @@ test('Today strip helpers', async (t) => {
     assert.deepEqual(R.todayWinLossFor({ flex: { wins: 1, losses: 0 } }, 'flex'), { wins: 1, losses: 0 });
     assert.equal(R.todayWinLossFor(null, 'solo'), null);
     const legacyNet = { total: 12, gamesCounted: 1 };
-    assert.equal(R.todayNetLpFor(legacyNet, 'solo'), legacyNet);
-    assert.equal(R.todayNetLpFor(legacyNet, 'fives'), null);
+    assert.equal(R.lpLogNetLp(legacyNet, 'solo'), legacyNet);
+    assert.equal(R.lpLogNetLp(legacyNet, 'fives'), null);
   });
 
   await t.test('formatNetLpToday', () => {
@@ -74,6 +74,45 @@ test('new features (renderer): tray text', async (t) => {
     assert.equal(R.trayTodayText(account), '3W 2L · +15 LP');
     assert.equal(R.trayTodayText({ sessionLP: { solo: { wins: 1, losses: 0 } } }), '1W 0L');
     assert.equal(R.trayTodayText({}), 'no ranked games yet');
+  });
+});
+
+// --- Net LP with games the app didn't see --------------------------------------
+
+test("today's net LP counts games the app didn't see, from the Daily Records", async (t) => {
+  const R = loadRenderer();
+  const today = R.localDayKey();
+  const yesterday = R.addDays(today, -1);
+  const at = (dayKey, hour) => { const [y, m, d] = dayKey.split('-').map(Number); return new Date(y, m - 1, d, hour).getTime(); };
+  const g4 = (lp) => ({ tier: 'GOLD', division: 'IV', lp });
+  const missed = (hour, win) => ({ queue: 'solo', at: at(today, hour), matchId: `OC1_${hour}`, win, figures: null });
+  const captured = (hour, lp, lpChange) => ({ queue: 'solo', at: at(today, hour), tier: 'GOLD', division: 'IV', lp, lpChange, matchId: `OC1_${hour}`, figures: null });
+  const net = (account) => R.formatNetLpToday(R.run(`todayNetLp(${JSON.stringify(account)}, 'solo')`));
+  const seed = (days) => R.run(`dailyRecords = ${JSON.stringify({ a1: days })}`);
+  const yesterdayClose = { [yesterday]: { queues: {}, rank: { solo: g4(20) }, rankAt: at(yesterday, 22) } };
+  const noCaptures = { solo: { total: 0, gamesCounted: 0, promotions: 0, demotions: 0, remakes: 0 } };
+
+  await t.test('missed games only: the rank change since yesterday, marked as estimated', () => {
+    seed({ ...yesterdayClose, [today]: { queues: {}, rank: { solo: g4(70) }, rankAt: at(today, 5), rankedGames: [missed(1, true), missed(2, true)] } });
+    assert.match(net({ id: 'a1', netLpToday: noCaptures }), /~\+50 LP/);
+  });
+
+  await t.test('a game captured since the records were saved is added on top', () => {
+    const live = { solo: { total: 18, gamesCounted: 1, promotions: 0, demotions: 0, remakes: 0 } };
+    assert.match(net({ id: 'a1', netLpToday: live }), /~\+68 LP/);
+  });
+
+  await t.test('every game captured: exact, no ~', () => {
+    seed({ ...yesterdayClose, [today]: { queues: {}, rank: { solo: g4(41) }, rankAt: at(today, 5), gameRanks: [captured(1, 41, 21)], rankedGames: [missed(1, true)] } });
+    const live = { solo: { total: 21, gamesCounted: 1, promotions: 0, demotions: 0, remakes: 0 } };
+    const text = net({ id: 'a1', netLpToday: live });
+    assert.match(text, /\+21 LP/);
+    assert.doesNotMatch(text, /~/);
+  });
+
+  await t.test('no records for today: the LP log alone, as before', () => {
+    seed(yesterdayClose);
+    assert.match(net({ id: 'a1', netLpToday: { solo: { total: 12, gamesCounted: 1 } } }), />\+12 LP</);
   });
 });
 

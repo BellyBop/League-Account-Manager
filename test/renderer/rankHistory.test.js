@@ -87,11 +87,13 @@ test('Solo/Flex and LP gained/Rank toggles redraw the section', () => {
   assert.ok(axis().some((t) => /^\+?\d+$/.test(t)), 'LP gained axis by default');
 
   section.querySelectorAll('.seg-btn').find((b) => b.dataset.metric === 'rank').click();
-  assert.ok(axis().some((t) => /Silver/.test(t)), 'Rank axis after the toggle');
+  const divisions = () => section.querySelectorAll('text').filter((t) => /rp-division-label/.test(t.getAttribute('class') || '')).map((t) => t.textContent);
+  assert.ok(divisions().includes('S2'), 'the rank progression chart after the toggle');
+  assert.match(texts(section.querySelector('.rp-game')), /Silver II 25 LP/, 'the latest point is picked');
 
   // The choice is kept for this card when it's rebuilt.
   const rebuilt = R.rankHistorySection(a);
-  assert.ok(rebuilt.querySelectorAll('text').some((t) => /Silver/.test(t.textContent)));
+  assert.ok(rebuilt.querySelector('.rank-progression'));
 });
 
 test('the card shows the section under the Today strip', () => {

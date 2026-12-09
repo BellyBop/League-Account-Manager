@@ -92,7 +92,7 @@ test('N2/N7: a restored account (sessionLP/goalProgress/todayMatches null) rende
   assert.equal(R.buildLastLpBlock(withCache), null);
   // Today strip with null sessionLP/netLpToday.
   assert.match(R.formatWinLossToday(R.todayWinLossFor(null, 'solo')), /&nbsp;/);
-  assert.match(R.formatNetLpToday(R.todayNetLpFor(undefined, 'solo')), /No LP tracked/);
+  assert.match(R.formatNetLpToday(R.lpLogNetLp(undefined, 'solo')), /No LP tracked/);
 });
 
 // ---------------------------------------------------------------------------

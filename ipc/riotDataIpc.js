@@ -6,7 +6,7 @@ const { fetchAccountData, fetchMatchSummary, fetchMatchTimeline, REGIONS, valida
 const { getSettings, saveSettings, getAccounts, updateStoredAccount } = require('../lib/store');
 const { loadMatchCache, saveMatchCache } = require('../lib/matchCache');
 const { ensureTodayMatches, todayWinLoss, todayPlaytimeSeconds, todayGames } = require('../lib/todayMatches');
-const { buildDayRecord, writeDayRecord, fillRanksFromLpLogs } = require('../lib/dailyRecords');
+const { buildDayRecord, writeDayRecord, fillFromLpLogAndMatchCache } = require('../lib/dailyRecords');
 const { getHistoryFill } = require('../lib/historyFill');
 const { todayKey } = require('../lib/rank');
 const { computeGoalProgress } = require('../lib/goals');
@@ -104,16 +104,17 @@ function registerRiotDataIpc() {
       // Today's Daily Record, overwritten on every successful refresh so the
       // day's last refresh is what's kept: every Queue from today's scan, and
       // the end-of-day rank from this refresh's league entries.
-      const dailyRecord = buildDayRecord({ games: todayGames(todayMatches), solo: data.solo, flex: data.flex, fives: data.fives, fivesQueueIds });
-      writeDayRecord(id, sessionLP.date, dailyRecord);
+      const dailyRecord = buildDayRecord({ games: todayGames(todayMatches), solo: data.solo, flex: data.flex, fives: data.fives, fivesQueueIds, at: Date.now() });
+      const savedRecord = writeDayRecord(id, sessionLP.date, dailyRecord);
       // A game captured since the last refresh may give past days a rank
-      // (see ranksFromLpLog): the first day's games, for one.
-      const rankFilled = fillRanksFromLpLogs([stored])[id] || {};
+      // (see ranksFromLpLog), and today's games just scanned are now in the
+      // match cache: both go into the Daily Records (today's included).
+      const rankFilled = fillFromLpLogAndMatchCache([stored], loadMatchCache(), fivesQueueIds)[id] || {};
       // New games or a new rank can change what the card says about Decay.
       return {
         ok: true, data, sessionLP, goalProgress, playtimeToday, netLpToday: stored.netLpToday, fivesQueueIds,
         decayState: decayState(stored, Date.now()),
-        dailyRecord: { day: sessionLP.date, record: dailyRecord },
+        dailyRecord: { day: sessionLP.date, record: savedRecord },
         rankFilled,
       };
     } catch (err) {

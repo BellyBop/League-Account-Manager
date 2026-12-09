@@ -44,6 +44,7 @@ function seed() {
     settings = { fivesQueueIds: [] };
     statsState.period = '30d'; statsState.queue = 'solo'; statsState.selected = null; statsState.metric = 'lp';
     setFillProgress(null);
+    historyComplete = new Set();
   `);
   saved.length = 0;
   R.renderStats();
@@ -154,10 +155,40 @@ test('Ranked 5s has LP, so it gets the LP panels', () => {
 
 test('the LP gained / Rank toggle switches the chart\'s axis', () => {
   seed();
-  const axis = () => one(main(), 'stats-lp-chart').querySelectorAll('text').filter((t) => t.getAttribute('class') === 'chart-axis').map((t) => t.textContent);
-  assert.ok(!axis().some((t) => /Gold|Silver|Platinum/.test(t)));
+  const texts = (cls) => one(main(), 'stats-lp-chart').querySelectorAll('text').filter((t) => (t.getAttribute('class') || '').includes(cls)).map((t) => t.textContent);
+  assert.ok(!texts('chart-axis').some((t) => /Gold|Silver|Platinum/.test(t)));
+  assert.deepEqual(texts('rp-division-label'), [], 'LP gained: no division scale');
   all(main(), 'seg-btn').find((b) => b.dataset.metric === 'rank').click();
-  assert.ok(axis().some((t) => /Gold|Silver|Platinum/.test(t)));
+  assert.ok(texts('rp-division-label').some((t) => /^[GSP][1-4]$/.test(t)), 'Rank: the division scale (G1, S2, …)');
+});
+
+test('Rank is game by game: one Account with its game panel, several a line each with a dot per game', () => {
+  seed();
+  R.run(`dailyRecords.a1[${JSON.stringify(day(1))}].gameRanks = [
+    { queue: 'solo', at: 1000, tier: 'PLATINUM', division: 'IV', lp: 10, lpChange: 22, matchId: null, figures: null },
+    { queue: 'solo', at: 2000, tier: 'PLATINUM', division: 'IV', lp: 30, lpChange: 20, matchId: null, figures: null },
+  ]`);
+  R.run("statsState.metric = 'rank'");
+  R.renderStats();
+  const chart = () => one(main(), 'stats-lp-chart');
+  assert.equal(one(chart(), 'rank-progression'), undefined, 'two Accounts: no game panel');
+  const svg = chart().querySelector('svg');
+  assert.equal(svg.getAttribute('aria-label'), 'Rank progression, game by game, per Account');
+  const dots = svg.querySelectorAll('circle').filter((c) => /rp-dot/.test(c.getAttribute('class') || ''));
+  // a1: day 2's saved rank, then its two games (day 1's saved rank equals the last);
+  // a2: its two days' saved ranks.
+  assert.equal(dots.length, 5);
+  assert.equal(dots.filter((d) => d.getAttribute('fill') !== 'none').length, 2, 'a filled dot per captured game');
+  assert.equal(all(chart(), 'chart-legend-item').length, 2, 'a legend names each line');
+  assert.doesNotMatch(text(chart()), /Pick one Account/);
+
+  R.run("statsState.selected = new Set(['a1'])");
+  R.renderStats();
+  assert.ok(one(chart(), 'rank-progression'), 'one Account: its game-by-game chart and panel');
+
+  R.run("statsState.selected = null; statsState.metric = 'lp'");
+  R.renderStats();
+  assert.equal(chart().querySelector('svg').getAttribute('aria-label'), 'LP gained over time', 'LP gained stays daily');
 });
 
 test('an unranked Queue or All Queues hides the LP panels and shows Playtime by Queue', () => {
@@ -254,4 +285,60 @@ test('the Top mastery strip is on Stats, the Roster stays on Accounts', () => {
   assert.match(section('accountsView'), /id="rosterWidget"/);
   assert.doesNotMatch(section('statsView'), /id="rosterWidget"/);
   assert.equal((html.match(/id="masteryWidget"/g) || []).length, 1);
+});
+
+test('a finished history fill notes where Riot\'s match history starts, when the Period reaches past it', () => {
+  seed();
+  const note = () => one(main(), 'stats-history-note');
+  assert.equal(note(), undefined, 'no note while the fill is still going');
+  R.run("historyComplete = new Set(['a1'])");
+  R.renderStats();
+  assert.match(text(note()), /Riot's match history for Main starts .*\. Older games can't be counted\./);
+  assert.match(note().title, /Main: from/);
+  R.run("historyComplete = new Set(['a1', 'a2'])");
+  R.renderStats();
+  assert.match(text(note()), /for these Accounts starts between .* and .*\./);
+  R.run("statsState.period = '7d'; dailyRecords.a1 = { [addDays(localDayKey(), -20)]: { queues: { solo: { games: 1, wins: 1, losses: 0, seconds: 1 } }, rank: {} } }");
+  R.renderStats();
+  assert.match(text(note()), /for Smurf starts/, 'a1 starts before the 7-day Period, so only a2 is noted');
+});
+
+test('Only picks just that Account; None clears; the header counts what is picked', () => {
+  seed();
+  const count = () => text(one(rail(), 'stats-accounts-count'));
+  assert.equal(count(), '2');
+  pick('acard-only', 'account', 'a2').click();
+  assert.deepEqual([...R.run('statsState.selected')], ['a2']);
+  assert.deepEqual(saved.pop().statsAccounts, ['a2']);
+  assert.equal(count(), '1/2');
+  assert.deepEqual(all(main(), 'stats-row').map((r) => r.dataset.account), ['a2']);
+  all(rail(), 'stats-none')[0].click();
+  assert.equal(R.run('statsState.selected').size, 0);
+  assert.equal(all(rail(), 'stats-none')[0].getAttribute('aria-pressed'), 'true');
+  assert.equal(count(), '0/2');
+  assert.match(text(main()), /Pick at least one Account/);
+});
+
+test('None holds the panels\' height so the page doesn\'t jump; picking again releases it', () => {
+  seed();
+  main().offsetHeight = 900;
+  all(rail(), 'stats-none')[0].click();
+  assert.equal(main().style.minHeight, '900px');
+  R.renderStats();
+  assert.equal(main().style.minHeight, '900px', 'stays while nothing is picked');
+  all(rail(), 'stats-all')[0].click();
+  assert.equal(main().style.minHeight, '');
+});
+
+test('the Queue list keeps its cards whatever is picked, so the Accounts list below it doesn\'t move', () => {
+  seed();
+  const queues = () => all(rail(), 'qcard').map((c) => c.dataset.queue);
+  const before = queues();
+  pick('acard-only', 'account', 'a1').click();
+  assert.deepEqual(queues(), before, 'a1 never played Arena, but Arena stays listed');
+  assert.match(text(pick('qcard', 'queue', 'name:Arena')), /0h 0m · 0 games/);
+  all(rail(), 'stats-none')[0].click();
+  assert.deepEqual(queues(), before);
+  all(rail(), 'stats-all')[0].click();
+  assert.deepEqual(queues(), before);
 });

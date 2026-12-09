@@ -78,7 +78,7 @@ test('rendering (fake DOM)', async (t) => {
   }));
 
   await t.test('line chart: one path per series, bridged over the gap, direct labels up to 4', () => {
-    const svg = R.lineChart({ days, series: series(3), metric: 'lp' });
+    const svg = R.lineChart({ days, series: series(3) });
     assert.equal(svg.tagName, 'SVG');
     const paths = svg.querySelectorAll('path').filter((p) => p.getAttribute('class') === 'chart-line');
     assert.equal(paths.length, 3);
@@ -89,14 +89,14 @@ test('rendering (fake DOM)', async (t) => {
   });
 
   await t.test('line chart: more than 4 series get a legend instead of end labels', () => {
-    const wrap = R.chartWithLegend(R.lineChart({ days, series: series(5), metric: 'lp' }), series(5));
+    const wrap = R.chartWithLegend(R.lineChart({ days, series: series(5) }), series(5));
     const svg = wrap.children.find((c) => c.tagName === 'SVG');
     assert.equal(svg.querySelectorAll('text').filter((n) => n.getAttribute('class') === 'chart-end-label').length, 0);
     assert.equal(wrap.querySelectorAll('.chart-legend-item').length, 5);
   });
 
   await t.test('line chart with no readings says so instead of drawing', () => {
-    const svg = R.lineChart({ days, series: [{ id: 'a', label: 'A', color: '#fff', values: [null, null, null, null] }], metric: 'rank' });
+    const svg = R.lineChart({ days, series: [{ id: 'a', label: 'A', color: '#fff', values: [null, null, null, null] }] });
     assert.equal(svg.querySelectorAll('path').length, 0);
     assert.match(svg.querySelectorAll('text').map((n) => n.textContent).join(' '), /No rank data/);
   });
@@ -105,6 +105,31 @@ test('rendering (fake DOM)', async (t) => {
     const svg = R.netBars({ days, values: [0, 25, -40, 10] });
     const bars = svg.querySelectorAll('rect').filter((r) => (r.getAttribute('class') || '').startsWith('chart-bar'));
     assert.deepEqual(bars.map((b) => b.getAttribute('class')), ['chart-bar chart-bar-up', 'chart-bar chart-bar-down', 'chart-bar chart-bar-up']);
+  });
+
+  await t.test('net LP bars zoom to the days with LP, scale each side on its own, and hover the nearest day', () => {
+    const many = R.dayRange(R.addDays(R.localDayKey(), -99), R.localDayKey());
+    const values = many.map((_, i) => (i === 90 ? 240 : i === 92 ? -30 : i === 95 ? 20 : 0));
+    const svg = R.netBars({ days: many, values, details: (i) => [{ label: 'day', value: String(i) }] });
+    const dates = svg.querySelectorAll('text').filter((n) => n.getAttribute('class') === 'chart-axis' && !/^[+-]?\d+$/.test(n.textContent)).map((n) => n.textContent);
+    assert.equal(dates[0], R.shortDate(many[90]), 'starts at the first day with LP, not the Period start');
+    assert.equal(dates[dates.length - 1], R.shortDate(many[96]), 'at least a week shown');
+    const labels = svg.querySelectorAll('text').map((n) => n.textContent);
+    assert.ok(labels.includes('+250') && labels.includes('-50'), `each side scaled to its own biggest day: ${labels.join(',')}`);
+
+    svg.getBoundingClientRect = () => ({ left: 0, width: 640 });
+    const hit = svg.querySelectorAll('rect').find((r) => r.getAttribute('class') === 'chart-hit');
+    const bw = (640 - 48 - 8) / 7;
+    hit.dispatch('mousemove', { clientX: 48 + 2.5 * bw, clientY: 10 }); // the third day shown: index 92
+    const band = svg.querySelectorAll('rect').find((r) => r.getAttribute('class') === 'chart-hover-band');
+    assert.equal(band.getAttribute('visibility'), 'visible');
+    const tip = R.run('chartTipEl');
+    assert.match([tip.textContent, ...tip.descendants().map((c) => c.textContent)].join(' '), /-30.*92/);
+  });
+
+  await t.test('net LP bars with no LP say so', () => {
+    const svg = R.netBars({ days, values: [0, 0, 0, 0] });
+    assert.match(svg.querySelectorAll('text').map((n) => n.textContent).join(' '), /No LP gained or lost/);
   });
 
   await t.test('sparkline and mini bars', () => {

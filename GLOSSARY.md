@@ -33,8 +33,36 @@ The Account currently signed in to the Riot Client on this PC.
 _Avoid_: active account, current account, logged-in account
 
 **Daily Record**:
-A saved summary of one Account's day: for each Queue it played, that day's wins, losses and playtime, and the Solo/Duo, Flex and Ranked 5s rank it ended the day on (from the day's last refresh or, for a day with none, from the LP log's captured games). Rank history and stats are built from Daily Records.
-_Avoid_: snapshot, history entry, log (the LP log is a different thing)
+A saved summary of one Account's day: for each Queue it played, that day's wins, losses and playtime, and the Solo/Duo, Flex and Ranked 5s rank it ended the day on (from the day's last refresh or, for a day with none, from the LP Log's Captured Games), plus the rank after each ranked game the app captured that day and every ranked game Riot's match history lists for it. Rank history and stats are built from Daily Records.
+_Avoid_: snapshot, history entry, log (the LP Log is a different thing)
+
+**Saved Rank**:
+The rank a refresh read for a ranked Queue and saved into that day's Daily Record. The LP Log fills in a day's rank only where there is no Saved Rank, and never replaces one.
+_Avoid_: snapshot, rank reading (in UI text)
+
+**LP Log**:
+Each Account's list of its newest 40 Captured Games, with its rank before and after each one. The app writes it on this PC, so it holds only games the app saw end.
+_Avoid_: lp history, match history (that is Riot's)
+
+**Captured Game**:
+A ranked game the app saw end on this PC, so the LP Log holds its real LP change.
+_Avoid_: tracked game, logged game
+
+**Missed Game**:
+A ranked game in Riot's match history with no Captured Game for it, because the app was closed or the game was played elsewhere. Riot gives its result but not its LP, so its rank and LP are estimated and shown marked "est." or "~". Its result and figures are real.
+_Avoid_: estimated game (only its rank and LP are estimated)
+
+**Match Cache**:
+The app's saved copy of each recent game's light details from Riot's match history (result, champion, figures), kept for 30 days. Its ranked games are copied into Daily Records so they outlast it.
+_Avoid_: match history (that is Riot's own)
+
+**Rank Progression**:
+One Account's rank in one ranked Queue, game by game: its Captured Games, Missed Games and each day's rank (a Saved Rank, or one the LP Log filled in) in the order they happened. The Rank charts draw it, a dot per game; a day's rank is shown as "Known rank".
+_Avoid_: rank history (that is the card section and its day-by-day data), LP graph
+
+**Game Panel**:
+The details of the one game picked on a Rank Progression chart: result, champions, LP change, rank and match figures.
+_Avoid_: tooltip, popup (the game details popup is a different thing)
 
 **Queue**:
 The kind of game an Account played, such as Solo/Duo, Flex, ARAM or Arena. Only Solo/Duo, Flex and Ranked 5s are ranked Queues.

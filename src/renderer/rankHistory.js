@@ -1,8 +1,9 @@
 // ---------------------------------------------------------------------------
 // The "Rank history" section on each Account card, under the Today strip:
 // collapsed by default, open state saved on the Account (ui.historyOpen).
-// Open, it shows the last 30 days for Solo/Duo or Flex, as LP gained or
-// Rank, with games, W/L and LP gained for those days.
+// Open, it shows the last 30 days for Solo/Duo, Flex or 5s, as LP gained or
+// Rank (the game-by-game rank progression chart, rankProgression.js), with
+// games, W/L and LP gained for those days.
 //
 // Interface: rankHistorySection(account) -> element.
 // ---------------------------------------------------------------------------
@@ -12,6 +13,7 @@ import {
   localDayKey, addDays, dayRange, recordsFor, rankSeries, queueTotals, rankTrackedSince,
 } from './dailyData.js';
 import { lineChart, rankPoints, lpGained, accountColor, shortDate } from './charts.js';
+import { rankProgressionView } from './rankProgression.js';
 
 const HISTORY_DAYS = 30;
 const HISTORY_QUEUES = [{ key: 'solo', label: 'Solo/Duo' }, { key: 'flex', label: 'Flex' }, { key: 'fives', label: '5s' }];
@@ -88,14 +90,16 @@ function historyBody(section, account) {
   const days = dayRange(addDays(today, -(HISTORY_DAYS - 1)), today);
   const points = rankSeries(account.id, choice.queue, days).map(rankPoints);
   const gained = lpGained(points);
-  const values = choice.metric === 'rank' ? points : gained;
-  wrap.appendChild(lineChart({
-    days,
-    series: [{ id: account.id, label: account.riotId || 'Account', color: accountColor(account.id), values }],
-    metric: choice.metric,
-    width: 420,
-    height: 150,
-  }));
+  if (choice.metric === 'rank') {
+    wrap.appendChild(rankProgressionView({ account, queue: choice.queue, days, layout: 'below', width: 420, height: 210 }));
+  } else {
+    wrap.appendChild(lineChart({
+      days,
+      series: [{ id: account.id, label: account.riotId || 'Account', color: accountColor(account.id), values: gained }],
+      width: 420,
+      height: 150,
+    }));
+  }
 
   const t = queueTotals(account.id, days, (key) => key === choice.queue);
   const net = gained.filter((v) => v != null).pop();
