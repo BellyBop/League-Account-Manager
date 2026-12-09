@@ -9,7 +9,7 @@
 // rankTrackedSince.
 // ---------------------------------------------------------------------------
 
-// { [accountId]: { [dayKey]: { queues, rank: { solo, flex } } } }
+// { [accountId]: { [dayKey]: { queues, rank: { solo, flex, fives } } } }
 export let dailyRecords = {};
 // { [queueKey]: display name } from the main process (lib/queues.js).
 export let queueNames = {};
@@ -61,7 +61,7 @@ export function recordsFor(accountId) {
 }
 
 // The rank reading ({ tier, division, lp } or null) per day, for one ranked
-// Queue ('solo' or 'flex').
+// Queue ('solo', 'flex' or 'fives').
 export function rankSeries(accountId, queue, days) {
   const records = recordsFor(accountId);
   return days.map((day) => {
