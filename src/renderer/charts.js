@@ -90,16 +90,35 @@ export function dataSpan(seriesValues) {
 
 // The validated categorical palette for the dark chart surface (dataviz
 // reference, checked against --bg-panel #121826 with its validator), in
-// fixed order. Past eight, a neutral grey: a repeated hue would read as the
-// same Account.
+// fixed order. Past eight, each slot gets a generated hue (see
+// generatedColor) so no two Accounts share a colour. Grey is kept for an
+// Account that is not in the list at all.
 const ACCOUNT_COLORS = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263'];
-const ACCOUNT_COLOR_OVERFLOW = '#8a94a6';
+const ACCOUNT_COLOR_UNKNOWN = '#8a94a6';
+
+// Slot n past the palette: step the hue by the golden angle (~137.5°), which
+// never lands on the same hue twice and keeps neighbours far apart, and cycle
+// the lightness so near hues still differ. Saturation and lightness stay in
+// the band that reads on the dark panel.
+function generatedColor(n) {
+  const hue = (20 + n * 137.508) % 360;
+  const light = [0.66, 0.56, 0.74][n % 3];
+  return hslToHex(hue, 0.68, light);
+}
+
+function hslToHex(h, s, l) {
+  const k = (n) => (n + h / 30) % 12;
+  const a = s * Math.min(l, 1 - l);
+  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1));
+  return '#' + [0, 8, 4].map((n) => Math.round(f(n) * 255).toString(16).padStart(2, '0')).join('');
+}
 
 // An Account's colour comes from its place in the whole Account list (or in
 // `all`, when given), never from where it sorts or which others are shown.
 export function accountColor(accountId, all = accounts) {
   const index = all.findIndex((a) => a.id === accountId);
-  return index >= 0 && index < ACCOUNT_COLORS.length ? ACCOUNT_COLORS[index] : ACCOUNT_COLOR_OVERFLOW;
+  if (index < 0) return ACCOUNT_COLOR_UNKNOWN;
+  return index < ACCOUNT_COLORS.length ? ACCOUNT_COLORS[index] : generatedColor(index - ACCOUNT_COLORS.length);
 }
 
 // "5 Mar" from a day key.

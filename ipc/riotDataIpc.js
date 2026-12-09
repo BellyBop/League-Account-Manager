@@ -104,7 +104,7 @@ function registerRiotDataIpc() {
       // Today's Daily Record, overwritten on every successful refresh so the
       // day's last refresh is what's kept: every Queue from today's scan, and
       // the end-of-day rank from this refresh's league entries.
-      const dailyRecord = buildDayRecord({ games: todayGames(todayMatches), solo: data.solo, flex: data.flex, fivesQueueIds });
+      const dailyRecord = buildDayRecord({ games: todayGames(todayMatches), solo: data.solo, flex: data.flex, fives: data.fives, fivesQueueIds });
       writeDayRecord(id, sessionLP.date, dailyRecord);
       // New games or a new rank can change what the card says about Decay.
       return {

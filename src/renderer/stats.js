@@ -24,7 +24,7 @@ const PERIODS = [
   { key: 'season', label: 'Season' },
   { key: 'all', label: 'Lifetime' },
 ];
-const LP_QUEUES = ['solo', 'flex'];
+const LP_QUEUES = ['solo', 'flex', 'fives'];
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const RECORD_RELOAD_MS = 30 * 1000;
 
@@ -200,7 +200,7 @@ function renderRail(days) {
     });
     card.dataset.queue = q.id;
     const name = node('div', 'qcard-name', q.name);
-    if (LP_QUEUES.includes(q.id)) name.appendChild(node('span', 'qcard-tag', 'Ranked'));
+    if (q.ranked) name.appendChild(node('span', 'qcard-tag', 'Ranked'));
     card.append(name, node('div', 'qcard-meta', `${statsDuration(q.seconds)} · ${q.games} games`));
     list.appendChild(card);
   }

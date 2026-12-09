@@ -55,13 +55,18 @@ test('building a day record', async (t) => {
       solo: { tier: 'GOLD', rank: 'II', lp: 57, wins: 10, losses: 9 },
       flex: null,
     });
-    assert.deepEqual(record.rank, { solo: { tier: 'GOLD', division: 'II', lp: 57 }, flex: null });
+    assert.deepEqual(record.rank, { solo: { tier: 'GOLD', division: 'II', lp: 57 }, flex: null, fives: null });
     assert.deepEqual(record.queues.solo, { games: 1, wins: 1, losses: 0, seconds: 1800 });
+  });
+
+  await t.test('Ranked 5s has LP, so its rank is kept too', () => {
+    const record = buildDayRecord({ games: [], fives: { tier: 'EMERALD', rank: 'III', lp: 8 } });
+    assert.deepEqual(record.rank, { solo: null, flex: null, fives: { tier: 'EMERALD', division: 'III', lp: 8 } });
   });
 
   await t.test('apex tiers have no division; an unknown tier is no reading', () => {
     const record = buildDayRecord({ games: [], solo: { tier: 'MASTER', rank: 'I', lp: 120 }, flex: { tier: 'WOOD', rank: 'I', lp: 1 } });
-    assert.deepEqual(record.rank, { solo: { tier: 'MASTER', division: null, lp: 120 }, flex: null });
+    assert.deepEqual(record.rank, { solo: { tier: 'MASTER', division: null, lp: 120 }, flex: null, fives: null });
     assert.deepEqual(record.queues, {});
   });
 });

@@ -55,13 +55,14 @@ test('Account colours', async (t) => {
     R.run('setAccounts([])');
   });
 
-  await t.test('eight validated slots, then a neutral grey rather than a repeated hue', () => {
-    const many = Array.from({ length: 10 }, (_, i) => ({ id: `x${i}` }));
+  await t.test('eight validated slots, then a unique generated colour for every further Account', () => {
+    const many = Array.from({ length: 40 }, (_, i) => ({ id: `x${i}` }));
     const colours = many.map((a) => R.accountColor(a.id, many));
-    assert.equal(R.accountColor('nobody', many), colours[8], 'an unknown Account is grey too');
     assert.deepEqual(colours.slice(0, 8), ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263']);
-    assert.equal(colours[8], colours[9]);
-    assert.ok(!colours.slice(0, 8).includes(colours[8]));
+    assert.equal(new Set(colours).size, colours.length, 'no two Accounts share a colour');
+    colours.forEach((c) => assert.match(c, /^#[0-9a-f]{6}$/));
+    assert.equal(R.accountColor('nobody', many), '#8a94a6', 'an unknown Account is grey');
+    assert.ok(!colours.includes('#8a94a6'));
   });
 });
 

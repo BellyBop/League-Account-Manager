@@ -14,7 +14,7 @@ import {
 import { lineChart, rankPoints, lpGained, accountColor, shortDate } from './charts.js';
 
 const HISTORY_DAYS = 30;
-const HISTORY_QUEUES = [{ key: 'solo', label: 'Solo/Duo' }, { key: 'flex', label: 'Flex' }];
+const HISTORY_QUEUES = [{ key: 'solo', label: 'Solo/Duo' }, { key: 'flex', label: 'Flex' }, { key: 'fives', label: '5s' }];
 const HISTORY_METRICS = [{ key: 'lp', label: 'LP gained' }, { key: 'rank', label: 'Rank' }];
 
 // Each card's Queue and metric choice, by Account id. Kept outside the card
