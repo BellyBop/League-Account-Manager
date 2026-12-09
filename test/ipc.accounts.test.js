@@ -433,6 +433,18 @@ describe('accounts IPC: undo-delete, allow-lists, settings and backup import', (
       assert.equal(store.getAccounts()[0].region, 'euw');
     });
 
+    await t.test('ui.historyOpen (the card Rank history section) is the only ui flag the renderer sets', () => {
+      const [a] = addAccount();
+      invoke(ch.ACCOUNTS_UPDATE, { id: a.id, changes: { ui: { historyOpen: true, evil: '<b>' } } });
+      assert.deepEqual(store.getAccounts()[0].ui, { historyOpen: true });
+      invoke(ch.ACCOUNTS_UPDATE, { id: a.id, changes: { ui: { historyOpen: 'yes' } } });
+      assert.deepEqual(store.getAccounts()[0].ui, { historyOpen: true }, 'a non-boolean changes nothing');
+      invoke(ch.ACCOUNTS_UPDATE, { id: a.id, changes: { ui: { historyOpen: false } } });
+      assert.deepEqual(store.getAccounts()[0].ui, { historyOpen: false });
+      invoke(ch.ACCOUNTS_UPDATE, { id: a.id, changes: { ui: 'open' } });
+      assert.deepEqual(store.getAccounts()[0].ui, { historyOpen: false });
+    });
+
     await t.test('prototype-ish region keys are not "known"', () => {
       const [a] = addAccount();
       for (const region of ['__proto__', 'constructor', 'toString', 'hasOwnProperty']) {
@@ -483,6 +495,19 @@ describe('accounts IPC: undo-delete, allow-lists, settings and backup import', (
         assert.equal(res.zoomLevel, 1.5);
       }
     );
+
+    await t.test('the open view and the Stats selection are saved, each checked', () => {
+      const res = invoke(ch.SETTINGS_SAVE, { view: 'stats', statsPeriod: 'season', statsQueue: 'name:ARAM', statsAccounts: ['a', 'b'] });
+      assert.equal(res.view, 'stats');
+      let s = store.getSettings();
+      assert.deepEqual([s.view, s.statsPeriod, s.statsQueue, s.statsAccounts], ['stats', 'season', 'name:ARAM', ['a', 'b']]);
+      invoke(ch.SETTINGS_SAVE, { statsAccounts: null });
+      assert.equal(store.getSettings().statsAccounts, null, 'null means every Account');
+      invoke(ch.SETTINGS_SAVE, { view: 'evil', statsPeriod: 'forever', statsQueue: 'x'.repeat(500), statsAccounts: [1, '<b>', 'y'.repeat(500)] });
+      s = store.getSettings();
+      assert.deepEqual([s.view, s.statsPeriod, s.statsQueue], ['stats', 'season', 'name:ARAM'], 'bad values change nothing');
+      assert.deepEqual(s.statsAccounts, ['<b>'], 'only short string ids are kept');
+    });
 
     await t.test('a whitespace-only API key keeps the saved key; a padded key is trimmed', () => {
       invoke(ch.SETTINGS_SAVE, { apiKey: 'RGAPI-one' });

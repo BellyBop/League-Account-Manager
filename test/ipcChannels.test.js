@@ -74,12 +74,12 @@ test('every invoke channel has exactly one ipcMain handler', () => {
     findRiotClientPath: () => null, endRiotClientSession: async () => ({ ok: true }),
     readInstallManifest: () => null, localApiRequest: async () => { throw new Error('offline'); },
   });
-  for (const f of ['settingsIpc', 'accountsIpc', 'riotDataIpc', 'masteryIpc', 'backupIpc', 'cloudBackupIpc', 'miscIpc', 'leagueClientIpc', 'updateIpc', 'trayIpc', 'liveGameIpc']) {
+  for (const f of ['settingsIpc', 'accountsIpc', 'riotDataIpc', 'masteryIpc', 'backupIpc', 'cloudBackupIpc', 'miscIpc', 'leagueClientIpc', 'updateIpc', 'trayIpc', 'liveGameIpc', 'statsIpc']) {
     const mod = require(`../ipc/${f}`);
     const register = Object.values(mod).find((v) => typeof v === 'function');
     register();
   }
-  const pushOnly = new Set([channels.UPDATE_STATUS, channels.TRAY_REFRESH_ALL]); // main -> renderer events, not invoke
+  const pushOnly = new Set([channels.UPDATE_STATUS, channels.TRAY_REFRESH_ALL, channels.STATS_FILL_PROGRESS]); // main -> renderer events, not invoke
   for (const [key, channel] of Object.entries(channels)) {
     if (pushOnly.has(channel)) continue;
     assert.ok(handlers.has(channel), `no handler for ${key} (${channel})`);

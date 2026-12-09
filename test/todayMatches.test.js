@@ -27,7 +27,7 @@ describe('today matches', () => {
     },
   });
 
-  const { ensureTodayMatches, todayWinLoss } = require('../lib/todayMatches');
+  const { ensureTodayMatches, todayWinLoss, todayGames } = require('../lib/todayMatches');
 
   const HOUR = 60 * 60 * 1000;
   // 2026-03-05 20:00 Sydney (AEDT).
@@ -60,7 +60,7 @@ describe('today matches', () => {
       setup(t);
       const acc = account();
       const store = await ensureTodayMatches(acc, data([]), 'RGAPI-x', {}, []);
-      assert.deepEqual(store, { v: 4, date: TODAY, fivesKey: '', seen: [], matches: [], durations: {}, complete: true });
+      assert.deepEqual(store, { v: 5, date: TODAY, fivesKey: '', seen: [], matches: [], durations: {}, results: {}, complete: true });
       assert.equal(acc.todayMatches, store);
       assert.equal(pageCalls.length, 0);
     });
@@ -206,7 +206,7 @@ describe('today matches', () => {
   test('ensureTodayMatches — store lifecycle', async (t) => {
     await t.test('a store from yesterday is reset', async (t) => {
       setup(t);
-      const acc = account({ todayMatches: { v: 4, date: '2026-03-04', fivesKey: '', seen: [], matches: [match()], complete: true } });
+      const acc = account({ todayMatches: { v: 5, date: '2026-03-04', fivesKey: '', seen: [], matches: [match()], complete: true } });
       const store = await ensureTodayMatches(acc, data([yesterday()]), 'k', {}, []);
       assert.equal(store.date, TODAY);
       assert.deepEqual(store.matches, []);
@@ -218,7 +218,7 @@ describe('today matches', () => {
       for (const old of [{ date: TODAY, matches: [], complete: true }, { v: 2, date: TODAY, matches: [], complete: true }, { v: 3, date: TODAY, fivesKey: '', seen: [], matches: [], complete: true }]) {
         const acc = account({ todayMatches: { ...old } });
         const store = await ensureTodayMatches(acc, data([flexToday, yesterday()]), 'k', {}, []);
-        assert.equal(store.v, 4);
+        assert.equal(store.v, 5);
         assert.deepEqual(store.matches.map((m) => m.matchId), [flexToday.matchId]);
       }
     });
@@ -226,7 +226,7 @@ describe('today matches', () => {
     await t.test('a store counted before a 5s queue id was learned (by any account) is rebuilt', async (t) => {
       setup(t);
       const fivesToday = match({ queueId: 4242, win: true });
-      const acc = account({ todayMatches: { v: 4, date: TODAY, fivesKey: '', seen: [fivesToday.matchId], matches: [], complete: true } });
+      const acc = account({ todayMatches: { v: 5, date: TODAY, fivesKey: '', seen: [fivesToday.matchId], matches: [], complete: true } });
       const store = await ensureTodayMatches(acc, data([fivesToday, yesterday()]), 'k', {}, [4242]);
       assert.equal(store.fivesKey, '4242');
       assert.deepEqual(todayWinLoss(store, [4242]).fives, { wins: 1, losses: 0 });
@@ -235,7 +235,7 @@ describe('today matches', () => {
     await t.test('a complete same-day store still merges newly finished last-5 games', async (t) => {
       setup(t);
       const earlier = match({ hoursAgo: 3 });
-      const acc = account({ todayMatches: { v: 4, date: TODAY, fivesKey: '', seen: [earlier.matchId], matches: [{ ...earlier }], complete: true } });
+      const acc = account({ todayMatches: { v: 5, date: TODAY, fivesKey: '', seen: [earlier.matchId], matches: [{ ...earlier }], complete: true } });
       const newer = match({ hoursAgo: 0.5, win: false });
       const store = await ensureTodayMatches(acc, data([newer, earlier, yesterday()]), 'k', {}, []);
       assert.equal(store.matches.length, 2);
@@ -376,7 +376,7 @@ describe('today matches', () => {
       const uncapturedFives = match({ queueId: FIVES_QID, hoursAgo: 3, win: false });
       const acc = account({
         lpLog: [capturedFives(778)],
-        todayMatches: { v: 4, date: TODAY, fivesKey: '', seen: [], matches: [], complete: true },
+        todayMatches: { v: 5, date: TODAY, fivesKey: '', seen: [], matches: [], complete: true },
       });
       const ids = [];
       const store = await ensureTodayMatches(acc, data([
@@ -588,7 +588,7 @@ describe('today matches: catch-up edge cases', () => {
   test('seen is capped at 300 ids', async (t) => {
     setup(t);
     const old = Array.from({ length: 300 }, (_, i) => `OC1_${i + 1}`);
-    const acc = account({ todayMatches: { v: 4, date: '2026-03-05', fivesKey: '', seen: old, matches: [], complete: true } });
+    const acc = account({ todayMatches: { v: 5, date: '2026-03-05', fivesKey: '', seen: old, matches: [], complete: true } });
     const fresh = [1, 2, 3].map((h) => match({ hoursAgo: h / 10 }));
     await ensureTodayMatches(acc, data([...fresh, yesterday()]), 'k', {}, []);
     assert.equal(acc.todayMatches.seen.length, 300);
@@ -634,7 +634,7 @@ describe('today matches: catch-up edge cases', () => {
 
   test('a store whose fivesKey matches but seen is missing/not an array does not crash', async (t) => {
     setup(t);
-    const acc = account({ todayMatches: { v: 4, date: '2026-03-05', fivesKey: '', matches: [], complete: true } });
+    const acc = account({ todayMatches: { v: 5, date: '2026-03-05', fivesKey: '', matches: [], complete: true } });
     const g = match({ hoursAgo: 1 });
     await assert.doesNotReject(ensureTodayMatches(acc, data([g, yesterday()]), 'k', {}, []));
     assert.equal(soloCount(acc.todayMatches), 1);
@@ -662,7 +662,7 @@ describe('today matches: partly loaded pages', () => {
     },
   });
 
-  const { ensureTodayMatches, todayWinLoss } = require('../lib/todayMatches');
+  const { ensureTodayMatches, todayWinLoss, todayGames } = require('../lib/todayMatches');
 
   const HOUR = 60 * 60 * 1000;
   const NOW = Date.UTC(2026, 2, 5, 9, 0); // 20:00 Sydney
@@ -782,4 +782,18 @@ describe('today matches: partly loaded pages', () => {
       assert.equal(acc.todayMatches.complete, true);
     }
   );
+  test('every Queue played today is kept for the Daily Record', async (t) => {
+    setup(t);
+    const games = [
+      { ...match({ queueId: 450, win: true }), durationSec: 1100 },
+      { ...match({ queueId: 1700, win: false }), durationSec: 900 },
+      { ...match({ queueId: 420, win: false }), remake: true, durationSec: 200 },
+      { ...match({ queueId: 420, win: true }), durationSec: 1700 },
+      { ...yesterday({ queueId: 450 }), durationSec: 1000 },
+    ];
+    const store = await ensureTodayMatches(account(), data(games), 'k', {}, []);
+    const byQueue = todayGames(store).map((g) => [g.queueId, g.win, g.remake, g.durationSec]).sort((a, b) => a[0] - b[0] || a[3] - b[3]);
+    assert.deepEqual(byQueue, [[420, false, true, 200], [420, true, false, 1700], [450, true, false, 1100], [1700, false, false, 900]]);
+    assert.deepEqual(todayWinLoss(store, []).solo, { wins: 1, losses: 0 }, 'the Today strip still ignores remakes and other Queues');
+  });
 });

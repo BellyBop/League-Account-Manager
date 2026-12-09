@@ -11,6 +11,7 @@ import {
 } from './shared.js';
 import { buildCard, captureNoteDrafts, restoreNoteDrafts } from './cards.js';
 import { activeFilterCount, buildFilterTagRow, matchesFilters } from './filters.js';
+import { renderStats, statsVisible } from './stats.js';
 
 const emptyStateEl = el('emptyState');
 const noMatchesEl = el('noMatches');
@@ -86,6 +87,9 @@ export function render() {
 
   renderRosterDistribution();
   entryActions.renderSignedInAccount();
+  // The Stats tab reads the same Accounts and records: keep it current when
+  // it's the view on screen (a refresh, an edit, a delete).
+  if (statsVisible()) renderStats();
 }
 
 // Highest tier first, Unranked last — always reflects every tracked account,

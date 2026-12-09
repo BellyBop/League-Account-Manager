@@ -13,6 +13,7 @@ import {
 } from './shared.js';
 import { render } from './accountList.js';
 import { syncMastery } from './mastery.js';
+import { applyRefreshedRecord } from './dailyData.js';
 
 export async function refreshOne(id) {
   const account = accounts.find((a) => a.id === id);
@@ -35,6 +36,7 @@ export async function refreshOne(id) {
     account.netLpToday = result.netLpToday;
     account.playtimeToday = result.playtimeToday;
     account.decayState = result.decayState || null;
+    applyRefreshedRecord(id, result.dailyRecord);
     // The main process may have just learned a Ranked 5s queue ID — pick it
     // up now rather than at the next launch (labels/dimming in Last 5 games).
     if (Array.isArray(result.fivesQueueIds)) settings.fivesQueueIds = result.fivesQueueIds;

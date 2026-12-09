@@ -31,6 +31,13 @@ read your public match/rank data — everything else stays on your machine.
 - **Notes**, **custom tags** (e.g. "flex only", "fresh 30", "duo account"), **favorites**,
   drag-to-reorder, and a compact or wide layout
 - **Top mastery** across all your accounts, and a **roster** count by rank
+- **Rank history** on each card: the last 30 days of LP or rank for Solo/Duo or Flex
+- **Stats tab** (switch with **Accounts | Stats** at the top): LP over time, net LP per
+  day, win rate by weekday and a per-Account table for Solo/Duo and Flex; games, win
+  rate and playtime by Queue for everything else; over 7 days, 30 days, the Season or
+  Lifetime, for any mix of Accounts. Past games are filled in from match history in the
+  background. Rank can't be (Riot doesn't keep it), so rank lines start from the day
+  you installed this version
 
 BE/RP, collections, honor and penalties aren't in Riot's public API. They're read from the
 League/Riot Client while that account is signed in on this PC, then kept on the card. A
@@ -150,7 +157,8 @@ data automatically; use **↻** to refresh.
   (gracefully, via its own shutdown command) — if you're in champion select or a
   match when you click it, that disconnects you and may count as leaving.
 - **Backups:** **⚙ Settings → Backup accounts** exports your Account Types/notes/emails/logins
-  (not rank data, which is refetched from Riot) to a JSON file. Automatic daily backups
+  and their Daily Records (the saved games, playtime and end-of-day rank behind rank
+  history and the Stats tab; the current rank is refetched from Riot) to a JSON file. Automatic daily backups
   also go to `<userData>/auto-backups` (last 7 kept). These are all local-disk only —
   if the machine (or just its user profile) is lost, so are they.
 - **Cloud backup (optional):** **⚙ Settings → Cloud backup** points the app at any
@@ -175,12 +183,17 @@ data automatically; use **↻** to refresh.
 
 - `main.js` — Electron entry point: window setup, IPC registration, background timers
 - `ipc/` — one file per IPC domain (settings, accounts, Riot data, mastery, backup,
-  cloud backup, League Client, live game, tray, updates), each exposing a `registerXIpc()`
+  cloud backup, League Client, live game, tray, updates, stats), each exposing a
+  `registerXIpc()`
 - `lib/` — domain logic: storage, rank math, match history, goals, notifications,
   mastery, backups, tags, CSV export, tray, auto-update, the live game view, Loot
   (`loot.js`: the stored shape, its restore sanitiser and the `lootVisible` default),
   Decay (`decay.js`: the countdown, stale check and notification rule), and the local
-  League Client (LCU) / Riot Client integration (collections, Loot, Decay, honor, penalties)
+  League Client (LCU) / Riot Client integration (collections, Loot, Decay, honor,
+  penalties). For Stats: `dailyRecords.js` (Daily Records: the `dailyRecords.json`
+  layout, writing a day, pruning, the backup merge), `historyFill.js` (the
+  background fill of past days from match history) and `queues.js` (Queue display
+  names)
   - `lib/riotApi/` — all outbound Riot API calls; the API key never leaves the main
     process: `http.js` (`riotGet` and response parsing, the only way out to the API,
     and the key check), `dataDragon.js` (static data and icon URLs), `accountData.js`
@@ -221,6 +234,15 @@ data automatically; use **↻** to refresh.
     - `find.js` — find a champion or skin across Accounts
     - `collection.js` — the champion catalog and the owned-collection modal
     - `mastery.js` — the mastery widget
+    - `dailyData.js` — the Daily Records in the UI: loading them, day keys, rank
+      series and Queue totals
+    - `charts.js` — the SVG charts (line chart, net bars, sparklines, mini bars) and
+      Account colours
+    - `rankHistory.js` — the Rank history section on each card
+    - `statsData.js` — Stats figures: Periods, Seasons, "Only main", Queue grouping,
+      daily net LP
+    - `stats.js` — the Stats tab: the Accounts | Stats switch, side panel, ranked and
+      unranked views
     - `gameDetails.js` — the game details popup and its tabs
     - `liveGame.js` — the live game panel
     - `settings.js` — the Settings modal, Appearance, compact view and zoom
@@ -238,6 +260,6 @@ data automatically; use **↻** to refresh.
     renderer loader
 
 Your data lives in Electron's per-user app data folder (`%APPDATA%/league-acc-manager/`
-on Windows) as `settings.json`, `accounts.json`, `mastery.json`, and `matchCache.json` —
+on Windows) as `settings.json`, `accounts.json`, `mastery.json`, `matchCache.json` and `dailyRecords.json` —
 never inside the project folder itself.
 

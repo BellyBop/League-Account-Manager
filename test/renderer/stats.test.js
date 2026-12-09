@@ -1,0 +1,238 @@
+'use strict';
+
+// The Stats tab (src/renderer/stats.js): Accounts | Stats switch, side panel
+// (Period, Queue, Accounts, fill progress), ranked and unranked content, and
+// the Top mastery strip's move from Accounts to Stats.
+
+process.env.TZ = 'Australia/Sydney';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const { loadRenderer } = require('../helpers/rendererVm');
+const { fromRoot } = require('../helpers/stubs');
+
+const saved = [];
+const R = loadRenderer({
+  saveSettings: async (s) => { saved.push(JSON.parse(JSON.stringify(s))); return s; },
+});
+
+const today = R.localDayKey();
+const day = (n) => R.addDays(today, -n);
+const reading = (tier, division, lp) => ({ tier, division, lp });
+const tally = (games, wins, seconds) => ({ games, wins, losses: games - wins, seconds });
+
+function seed() {
+  const accounts = [
+    { id: 'a1', riotId: 'Main#OCE', accountType: 'Main', region: 'oce' },
+    { id: 'a2', riotId: 'Smurf#1', accountType: 'Smurf', region: 'oce' },
+  ];
+  const records = {
+    a1: {
+      [day(2)]: { queues: { solo: tally(3, 2, 5400), q450: tally(2, 1, 2400) }, rank: { solo: reading('GOLD', 'I', 80), flex: null } },
+      [day(1)]: { queues: { solo: tally(2, 2, 3600) }, rank: { solo: reading('PLATINUM', 'IV', 30), flex: null } },
+    },
+    a2: {
+      [day(1)]: { queues: { q450: tally(4, 3, 4800), q1700: tally(1, 0, 900) }, rank: { solo: reading('SILVER', 'II', 10), flex: null } },
+      [day(0)]: { queues: { solo: tally(1, 0, 1800) }, rank: { solo: reading('SILVER', 'II', 0), flex: null } },
+    },
+  };
+  R.run(`
+    setAccounts(${JSON.stringify(accounts)});
+    dailyRecords = ${JSON.stringify(records)};
+    queueNames = ${JSON.stringify({ solo: 'Solo/Duo', flex: 'Flex', fives: 'Ranked 5s', q450: 'ARAM', q1700: 'Arena' })};
+    settings = { fivesQueueIds: [] };
+    statsState.period = '30d'; statsState.queue = 'solo'; statsState.selected = null; statsState.metric = 'lp';
+    setFillProgress(null);
+  `);
+  saved.length = 0;
+  R.renderStats();
+}
+
+const rail = () => R.byId('statsRail');
+const main = () => R.byId('statsMain');
+const all = (root, cls) => root.querySelectorAll(`.${cls}`);
+const one = (root, cls) => all(root, cls)[0];
+const text = (n) => (n ? [n.textContent, ...n.descendants().map((c) => c.textContent)].join(' ') : '');
+const pick = (cls, key, value) => all(rail(), cls).find((b) => b.dataset[key] === value);
+
+test('the Accounts | Stats switch shows one view at a time and is remembered', () => {
+  seed();
+  R.setupStatsView(); // wires the tabs; no saved view means Accounts
+  assert.equal(R.byId('statsView').classList.contains('hidden'), true);
+  saved.length = 0;
+  R.showView('stats');
+  assert.equal(R.byId('statsView').classList.contains('hidden'), false);
+  assert.equal(R.byId('accountsView').classList.contains('hidden'), true);
+  assert.equal(R.byId('viewStatsBtn').getAttribute('aria-selected'), 'true');
+  assert.equal(R.byId('viewAccountsBtn').getAttribute('aria-selected'), 'false');
+  assert.deepEqual(saved.pop(), { view: 'stats' });
+
+  R.byId('viewAccountsBtn').click();
+  assert.equal(R.byId('statsView').classList.contains('hidden'), true);
+  assert.equal(R.byId('accountsView').classList.contains('hidden'), false);
+  assert.deepEqual(saved.pop(), { view: 'accounts' });
+});
+
+test('the saved view is restored at start-up', () => {
+  R.run("settings = { view: 'stats', statsPeriod: '7d', statsQueue: 'name:ARAM', statsAccounts: ['a2'] }");
+  R.setupStatsView();
+  assert.equal(R.byId('statsView').classList.contains('hidden'), false);
+  assert.equal(R.run('statsState.period'), '7d');
+  assert.equal(R.run('statsState.queue'), 'name:ARAM');
+  assert.deepEqual([...R.run('statsState.selected')], ['a2']);
+  R.showView('accounts');
+});
+
+test('Queue cards: All Queues first, then each Queue with hours and games', () => {
+  seed();
+  const cards = all(rail(), 'qcard');
+  assert.deepEqual(cards.map((c) => c.dataset.queue), ['all', 'solo', 'flex', 'name:ARAM', 'name:Arena']);
+  assert.match(text(cards[0]), /13 games/);
+  assert.match(text(cards[3]), /2h 0m · 6 games/);
+  assert.equal(cards[1].getAttribute('aria-pressed'), 'true');
+});
+
+test('Account cards show rank, LP change and a trend line for a ranked Queue', () => {
+  seed();
+  const card = pick('acard', 'account', 'a1');
+  assert.match(text(card), /Platinum IV 30 LP/);
+  assert.match(text(card), /\+50/);
+  assert.ok(card.querySelectorAll('path').length, 'a sparkline');
+});
+
+test('...and games, W/L, playtime and per-day bars otherwise', () => {
+  seed();
+  pick('qcard', 'queue', 'name:ARAM').click();
+  const card = pick('acard', 'account', 'a2');
+  assert.match(text(card), /4 games · 3W 1L · 1h 20m/);
+  assert.equal(card.querySelectorAll('path').length, 0);
+  assert.ok(card.querySelectorAll('rect').length, 'mini bars');
+  assert.deepEqual(saved.pop(), { statsPeriod: '30d', statsQueue: 'name:ARAM', statsAccounts: null });
+});
+
+test('"Only main" selects Main Accounts; All selects every Account', () => {
+  seed();
+  all(rail(), 'stats-only-main')[0].click();
+  assert.deepEqual([...R.run('statsState.selected')], ['a1']);
+  assert.equal(pick('acard', 'account', 'a2').getAttribute('aria-pressed'), 'false');
+  assert.deepEqual(saved.pop().statsAccounts, ['a1']);
+  all(rail(), 'stats-all')[0].click();
+  assert.equal(R.run('statsState.selected'), null);
+  assert.deepEqual(saved.pop().statsAccounts, null);
+});
+
+test('Account toggles change the table', () => {
+  seed();
+  const rows = () => all(main(), 'stats-row').map((r) => r.dataset.account);
+  assert.deepEqual(rows().sort(), ['a1', 'a2']);
+  pick('acard', 'account', 'a2').click();
+  assert.deepEqual(rows(), ['a1']);
+  pick('acard', 'account', 'a2').click();
+  assert.deepEqual(rows().sort(), ['a1', 'a2']);
+});
+
+test('a ranked Queue shows the LP panels; the chart notes when rank tracking began', () => {
+  seed();
+  for (const cls of ['stats-lp-chart', 'stats-net-bars', 'stats-weekday']) assert.ok(one(main(), cls), cls);
+  assert.equal(one(main(), 'stats-playtime'), undefined);
+  assert.match(text(one(main(), 'stats-lp-chart')), /Rank tracked since/);
+  const tiles = all(main(), 'stats-tile').map((t) => text(t));
+  assert.equal(tiles.length, 5);
+  assert.match(tiles[0], /Net LP.*\+40/, 'a1 +50 (promotion), a2 -10');
+  assert.match(tiles[1], /6 games|Games.*6/);
+  assert.match(tiles[4], /Best day/);
+});
+
+test('the LP gained / Rank toggle switches the chart\'s axis', () => {
+  seed();
+  const axis = () => one(main(), 'stats-lp-chart').querySelectorAll('text').filter((t) => t.getAttribute('class') === 'chart-axis').map((t) => t.textContent);
+  assert.ok(!axis().some((t) => /Gold|Silver|Platinum/.test(t)));
+  all(main(), 'seg-btn').find((b) => b.dataset.metric === 'rank').click();
+  assert.ok(axis().some((t) => /Gold|Silver|Platinum/.test(t)));
+});
+
+test('an unranked Queue or All Queues hides the LP panels and shows Playtime by Queue', () => {
+  for (const queue of ['name:ARAM', 'all', 'fives']) {
+    seed();
+    R.run(`statsState.queue = '${queue}'`);
+    R.renderStats();
+    for (const cls of ['stats-lp-chart', 'stats-net-bars', 'stats-weekday']) assert.equal(one(main(), cls), undefined, `${queue}: ${cls}`);
+    assert.ok(one(main(), 'stats-playtime'), queue);
+    assert.equal(all(main(), 'stats-tile').length, 3);
+  }
+});
+
+test('Playtime by Queue totals match the per-Account table', () => {
+  seed();
+  R.run("statsState.queue = 'all'");
+  R.renderStats();
+  const total = one(main(), 'stats-playtime-total');
+  const tableTotal = one(main(), 'stats-total-row');
+  assert.match(text(total), /13/);
+  assert.match(text(tableTotal), /13/);
+  assert.match(text(total), /5h 15m/);
+  assert.match(text(tableTotal), /5h 15m/);
+});
+
+test('with one Queue picked, its highlighted Playtime by Queue row matches the per-Account total', () => {
+  seed();
+  R.run("statsState.queue = 'name:ARAM'");
+  R.renderStats();
+  const current = all(main(), 'stats-playtime-row').find((r) => r.className.includes('current'));
+  const tableTotal = one(main(), 'stats-total-row');
+  assert.ok(current, 'the picked Queue is highlighted');
+  assert.match(text(current), /ARAM.*2h.*6/);
+  assert.match(text(tableTotal), /6.*2h/);
+  assert.match(text(one(main(), 'stats-playtime')), /ARAM highlighted/);
+});
+
+test('"Only main" shows as pressed while exactly the Main Accounts are picked', () => {
+  seed();
+  const onlyMain = () => one(rail(), 'stats-only-main');
+  assert.equal(onlyMain().getAttribute('aria-pressed'), 'false');
+  onlyMain().click();
+  assert.equal(onlyMain().getAttribute('aria-pressed'), 'true');
+  assert.equal(one(rail(), 'stats-all').getAttribute('aria-pressed'), 'false');
+  pick('acard', 'account', 'a2').click();
+  assert.equal(onlyMain().getAttribute('aria-pressed'), 'false');
+});
+
+test('the progress line shows filling, paused and done', () => {
+  seed();
+  const line = () => R.byId('statsProgress').textContent;
+  R.run('setFillProgress({ accountsDone: 1, accountsTotal: 2, gamesScanned: 140, paused: false })');
+  R.renderFillProgress();
+  assert.match(line(), /Filling history: 1 of 2 Accounts · 140 games/);
+  R.run("setFillProgress({ accountsDone: 1, accountsTotal: 2, gamesScanned: 140, paused: true, pauseReason: 'expiredKey' })");
+  R.renderFillProgress();
+  assert.match(line(), /Paused: API key expired/);
+  R.run("setFillProgress({ accountsDone: 0, accountsTotal: 2, gamesScanned: 0, paused: true, pauseReason: 'noKey' })");
+  R.renderFillProgress();
+  assert.match(line(), /Paused: add a Riot API key in Settings/);
+  R.run('setFillProgress({ accountsDone: 2, accountsTotal: 2, gamesScanned: 300, paused: false })');
+  R.renderFillProgress();
+  assert.match(line(), /History complete · 300 games/);
+});
+
+test('no Accounts selected asks for one instead of drawing empty panels', () => {
+  seed();
+  R.run('statsState.selected = new Set()');
+  R.renderStats();
+  assert.match(text(main()), /Pick at least one Account/);
+});
+
+test('the Top mastery strip is on Stats, the Roster stays on Accounts', () => {
+  const html = fs.readFileSync(fromRoot('src/index.html'), 'utf8');
+  const section = (id) => {
+    const start = html.indexOf(`<div id="${id}"`);
+    const end = html.indexOf(`<!-- /${id} -->`);
+    assert.ok(start >= 0 && end > start, `${id} is delimited`);
+    return html.slice(start, end);
+  };
+  assert.match(section('statsView'), /id="masteryWidget"/);
+  assert.doesNotMatch(section('accountsView'), /id="masteryWidget"/);
+  assert.match(section('accountsView'), /id="rosterWidget"/);
+  assert.doesNotMatch(section('statsView'), /id="rosterWidget"/);
+  assert.equal((html.match(/id="masteryWidget"/g) || []).length, 1);
+});

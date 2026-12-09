@@ -377,7 +377,7 @@ describe('features: CSV, playtime and settings edge cases', () => {
     };
     pageCalls.length = 0;
     let s = await ensureTodayMatches(acc, { puuid: 'p', games: all.slice(0, 5) }, 'k', {}, []);
-    assert.equal(s.v, 4);
+    assert.equal(s.v, 5);
     assert.ok(pageCalls.length >= 1, 'the migration pays one rescan');
     assert.equal(todayPlaytimeSeconds(s), 9 * 1200);
     pageCalls.length = 0;
@@ -488,6 +488,7 @@ describe('features: CSV, playtime and settings edge cases', () => {
       cloudBackupIncludePasswords: true, defaultRegion: 'euw', launchOnStartup: true, autoUpdateCheck: false,
       closeToTray: true, apiKey: 'RGAPI-new', accentColor: 'green', theme: 'slate', lootVisible: ['keys', 'chests'],
       decayNotify: true,
+      view: 'stats', statsPeriod: 'season', statsQueue: 'name:ARAM', statsAccounts: ['a1'],
     };
     for (const k of keys) {
       assert.ok(Object.prototype.hasOwnProperty.call(sample, k), `renderer sends "${k}" — add it to this test`);

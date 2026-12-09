@@ -7,6 +7,7 @@ const { isKnownRegion } = require('../lib/regions');
 const { resetApiKeyExpiryNotifications } = require('../lib/notifications');
 const { applyLaunchOnStartup } = require('../lib/autoLaunch');
 const { applyAutoCheckSetting } = require('../lib/updater');
+const { getHistoryFill } = require('../lib/historyFill');
 const { cleanLootVisible } = require('../lib/loot');
 
 // The backup passphrase (shared by local and cloud backups, see
@@ -38,6 +39,10 @@ function sanitizeSettingsForRenderer(settings) {
 const ACCENT_COLORS = ['gold', 'blue', 'purple', 'green', 'red', 'pink'];
 const THEMES = ['dark', 'midnight', 'slate'];
 
+const VIEWS = ['accounts', 'stats'];
+const STATS_PERIODS = ['7d', '30d', 'season', 'all'];
+const MAX_STATS_KEY = 64;
+
 const ZOOM_MIN = -6;
 const ZOOM_MAX = 8;
 const BOOLEAN_SETTINGS = [
@@ -66,6 +71,18 @@ function cleanIncomingSettings(settings) {
   if (ACCENT_COLORS.includes(settings.accentColor)) clean.accentColor = settings.accentColor;
   if (THEMES.includes(settings.theme)) clean.theme = settings.theme;
   if ('lootVisible' in settings) clean.lootVisible = cleanLootVisible(settings.lootVisible);
+  // The open view and the Stats tab's selection (src/renderer/stats.js).
+  if (VIEWS.includes(settings.view)) clean.view = settings.view;
+  if (STATS_PERIODS.includes(settings.statsPeriod)) clean.statsPeriod = settings.statsPeriod;
+  if (typeof settings.statsQueue === 'string' && settings.statsQueue && settings.statsQueue.length <= MAX_STATS_KEY) {
+    clean.statsQueue = settings.statsQueue;
+  }
+  if (settings.statsAccounts === null) clean.statsAccounts = null;
+  else if (Array.isArray(settings.statsAccounts)) {
+    clean.statsAccounts = settings.statsAccounts
+      .filter((id) => typeof id === 'string' && id && id.length <= MAX_STATS_KEY)
+      .slice(0, 200);
+  }
   if (Number.isFinite(settings.zoomLevel)) {
     // The renderer zooms in half steps (ZOOM_STEP 0.5) — snap to those, not
     // to whole numbers, or 1.5 would come back as 2 on the next launch.
@@ -83,10 +100,12 @@ function registerSettingsIpc() {
     const incoming = cleanIncomingSettings(settings);
     const current = getSettings();
     const merged = { ...current, ...incoming };
+    let resumeFill = false;
     // Track when the key was pasted so we can warn before it expires (~24h).
     if (incoming.apiKey !== undefined && incoming.apiKey !== current.apiKey) {
       merged.apiKeySavedAt = Date.now();
       resetApiKeyExpiryNotifications();
+      resumeFill = true;
     }
     if (incoming.launchOnStartup !== undefined && incoming.launchOnStartup !== current.launchOnStartup) {
       applyLaunchOnStartup(incoming.launchOnStartup);
@@ -95,6 +114,8 @@ function registerSettingsIpc() {
     if (incoming.autoUpdateCheck !== undefined && incoming.autoUpdateCheck !== current.autoUpdateCheck) {
       applyAutoCheckSetting(); // reads the setting we just saved
     }
+    // A history fill paused on the old (expired) key carries on with this one.
+    if (resumeFill) getHistoryFill().resume();
     return sanitizeSettingsForRenderer(merged);
   });
 }

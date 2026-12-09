@@ -59,6 +59,10 @@ const channels = {
   LEAGUE_CLIENT_STATUS: 'leagueClient:status',
   LIVE_GAME: 'live:game',
 
+  STATS_GET: 'stats:get',
+  STATS_GET_FILL_PROGRESS: 'stats:getFillProgress',
+  STATS_FILL_PROGRESS: 'stats:fillProgress',
+
   APP_GET_VERSION: 'app:getVersion',
 
   TRAY_STATUS: 'tray:status',
@@ -120,6 +124,14 @@ contextBridge.exposeInMainWorld('api', {
 
   getActiveAccountStatus: (opts) => ipcRenderer.invoke(channels.LEAGUE_CLIENT_STATUS, opts),
   getLiveGame: () => ipcRenderer.invoke(channels.LIVE_GAME),
+
+  getDailyRecords: () => ipcRenderer.invoke(channels.STATS_GET),
+  getFillProgress: () => ipcRenderer.invoke(channels.STATS_GET_FILL_PROGRESS),
+  onFillProgress: (callback) => {
+    const listener = (_e, progress) => callback(progress);
+    ipcRenderer.on(channels.STATS_FILL_PROGRESS, listener);
+    return () => ipcRenderer.removeListener(channels.STATS_FILL_PROGRESS, listener);
+  },
 
   getAppVersion: () => ipcRenderer.invoke(channels.APP_GET_VERSION),
 

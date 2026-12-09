@@ -35,6 +35,10 @@ function cleanAccountChanges(changes) {
   if (isKnownRegion(changes.region)) clean.region = changes.region;
   if (typeof changes.favorite === 'boolean') clean.favorite = changes.favorite;
   if (Array.isArray(changes.tags)) clean.tags = normalizeTags(changes.tags);
+  // Per-Account view state: whether the card's Rank history section is open.
+  if (changes.ui && typeof changes.ui === 'object' && typeof changes.ui.historyOpen === 'boolean') {
+    clean.ui = { historyOpen: changes.ui.historyOpen };
+  }
   return clean;
 }
 
@@ -103,6 +107,7 @@ function registerAccountsIpc() {
     const clean = cleanAccountChanges(changes);
     if (idx !== -1 && Object.keys(clean).length) {
       const merged = { ...accounts[idx], ...clean };
+      if (clean.ui) merged.ui = { ...(accounts[idx].ui || {}), ...clean.ui };
       // An edit that keeps the Identity Key is never refused as a duplicate,
       // so Accounts already stored as duplicates stay editable. The empty
       // Riot ID rule applies only when the edit sets the Riot ID, so an
