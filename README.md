@@ -59,8 +59,13 @@ or Lifetime) and any mix of Accounts in the side panel, or just your **Only main
 <img src="images/statsQueues.png" alt="Stats tab, playtime by Queue" width="700" />
 
 Past games are filled in from match history in the background, a little at a time, so
-Stats covers days the app wasn't open. Rank can't be filled in (Riot doesn't keep it), so
-rank lines start from the day you first ran a version with Stats (1.8.0).
+Stats covers days the app wasn't open. Riot doesn't keep past rank, so rank lines start
+from the oldest ranked game the app had seen end itself when you updated (it remembers the
+last 40).
+
+The **Rank** chart shows every game: games the app saw end, and games it missed (it was
+closed), with their real result and match details but an estimated rank and LP. Point at
+a game, or use the arrow keys, for its details.
 
 ### Game details
 Click any game in **Last 5 games** for the full scoreboard: both teams' champions, levels,
