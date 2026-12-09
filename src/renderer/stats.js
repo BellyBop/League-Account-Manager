@@ -268,6 +268,9 @@ function accountCard(account, days) {
 
 export function renderFillProgress() {
   const line = el('statsProgress');
+  // Progress can arrive before the side panel is first drawn; the panel
+  // shows the latest progress when it is.
+  if (!line) return;
   const p = fillProgress;
   if (!p || !p.accountsTotal) {
     line.textContent = '';

@@ -215,6 +215,17 @@ test('the progress line shows filling, paused and done', () => {
   assert.match(line(), /History complete · 300 games/);
 });
 
+test('fill progress that arrives before the Stats panel is drawn is ignored, not thrown', () => {
+  const real = R.document.getElementById;
+  R.document.getElementById = (id) => (id === 'statsProgress' ? null : real(id));
+  try {
+    R.run('setFillProgress({ accountsDone: 0, accountsTotal: 2, gamesScanned: 0, paused: false })');
+    assert.doesNotThrow(() => R.renderFillProgress());
+  } finally {
+    R.document.getElementById = real;
+  }
+});
+
 test('no Accounts selected asks for one instead of drawing empty panels', () => {
   seed();
   R.run('statsState.selected = new Set()');
