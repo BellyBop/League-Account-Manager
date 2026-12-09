@@ -4,6 +4,7 @@
 // sums the Rank history section and the Stats tab are built from.
 //
 // Interface: loadDailyRecords(), applyRefreshedRecord(accountId, dailyRecord),
+// applyFilledRecords(accountId, days),
 // dailyRecords, queueNames, fillProgress, setFillProgress(p);
 // localDayKey, addDays, dayRange, recordsFor, rankSeries, queueTotals,
 // rankTrackedSince.
@@ -30,6 +31,12 @@ export function applyRefreshedRecord(accountId, dailyRecord) {
   if (!dailyRecord || typeof dailyRecord.day !== 'string' || !dailyRecord.record) return;
   if (!dailyRecords[accountId]) dailyRecords[accountId] = {};
   dailyRecords[accountId][dailyRecord.day] = dailyRecord.record;
+}
+
+// Past days a refresh just gave a rank from the LP log ({ [dayKey]: record }).
+export function applyFilledRecords(accountId, days) {
+  if (!days || typeof days !== 'object') return;
+  for (const [day, record] of Object.entries(days)) applyRefreshedRecord(accountId, { day, record });
 }
 
 // --- Days ------------------------------------------------------------------

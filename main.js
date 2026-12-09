@@ -24,7 +24,7 @@ const { runAutoBackupIfDue } = require('./lib/backup');
 const { runCloudBackupIfDue } = require('./lib/cloudBackup');
 const { HOUR } = require('./lib/constants');
 const { getSettings, getAccounts, setAccountsRecoveryHandler } = require('./lib/store');
-const { pruneDeletedAccounts } = require('./lib/dailyRecords');
+const { pruneDeletedAccounts, fillRanksFromLpLogs } = require('./lib/dailyRecords');
 const { getHistoryFill } = require('./lib/historyFill');
 const { applyLaunchOnStartup } = require('./lib/autoLaunch');
 
@@ -166,6 +166,15 @@ app.whenReady().then(() => {
     pruneDeletedAccounts(getAccounts().map((a) => a.id));
   } catch (e) {
     console.error('Daily Record prune skipped:', e && e.message ? e.message : e);
+  }
+
+  // Rank readings the per-game LP logs give for days that have none, so the
+  // first tracked day's games count as LP gained (see ranksFromLpLog). Done
+  // before the window asks for the records.
+  try {
+    fillRanksFromLpLogs(getAccounts());
+  } catch (e) {
+    console.error('Rank fill from LP logs skipped:', e && e.message ? e.message : e);
   }
 
   // Past days' games, wins, losses and playtime, filled in the background.
