@@ -192,8 +192,9 @@ data automatically; use **↻** to refresh.
   League Client (LCU) / Riot Client integration (collections, Loot, Decay, honor,
   penalties). For Stats: `dailyRecords.js` (Daily Records: the `dailyRecords.json`
   layout, writing a day, pruning, the backup merge), `historyFill.js` (the
-  background fill of past days from match history) and `queues.js` (Queue display
-  names)
+  background fill of past days from match history), `queues.js` (Queue display
+  names) and `accountColors.js` (each Account's stored colour slot, so its colour
+  never depends on its place in the list)
   - `lib/riotApi/` — all outbound Riot API calls; the API key never leaves the main
     process: `http.js` (`riotGet` and response parsing, the only way out to the API,
     and the key check), `dataDragon.js` (static data and icon URLs), `accountData.js`
@@ -236,8 +237,9 @@ data automatically; use **↻** to refresh.
     - `mastery.js` — the mastery widget
     - `dailyData.js` — the Daily Records in the UI: loading them, day keys, rank
       series and Queue totals
-    - `charts.js` — the SVG charts (line chart, net bars, sparklines, mini bars) and
-      Account colours
+    - `charts.js` — the SVG charts (line chart, net bars, sparklines, mini bars), the
+      rank ladder they plot on (rank points, rank text, axis labels) and Account
+      colours (from each Account's colour slot)
     - `rankHistory.js` — the Rank history section on each card
     - `statsData.js` — Stats figures: Periods, Seasons, "Only main", Queue grouping,
       daily net LP

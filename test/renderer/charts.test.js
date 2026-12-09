@@ -45,13 +45,17 @@ test('rank points and LP gained', async (t) => {
 
 test('Account colours', async (t) => {
   await t.test('colour follows the Account, not its position among the shown ones', () => {
-    const all = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
-    // The slot comes from the Account's place in the whole Account list, so
-    // ticking b off in the Stats panel leaves c's colour alone.
-    R.run("setAccounts([{ id: 'a' }, { id: 'b' }, { id: 'c' }])");
+    // Ticking b off in the Stats panel leaves c's colour alone.
+    R.run("setAccounts([{ id: 'a', colorSlot: 0 }, { id: 'b', colorSlot: 1 }, { id: 'c', colorSlot: 2 }])");
     assert.equal(R.accountColor('c'), '#00a888');
     assert.equal(R.accountColor('a'), '#338ced');
-    assert.equal(R.accountColor('c', all.filter((a) => a.id !== 'b')), '#e76624', 'only an explicit list changes it');
+    R.run('setAccounts([])');
+  });
+
+  await t.test('colour follows the stored slot, so reordering or deleting Accounts changes no one else', () => {
+    R.run("setAccounts([{ id: 'c', colorSlot: 2 }, { id: 'a', colorSlot: 0 }])");
+    assert.equal(R.accountColor('c'), '#00a888');
+    assert.equal(R.accountColor('a'), '#338ced');
     R.run('setAccounts([])');
   });
 

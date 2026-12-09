@@ -167,6 +167,17 @@ describe('accounts IPC', () => {
       assert.deepEqual(out.map((x) => x.id), [c, a, b]);
     });
 
+    await t.test('colour slots: given on add and on the first load of an older list, kept through reorder and delete', () => {
+      store.saveAccounts([{ id: 'old1', riotId: 'O#1', region: 'oce' }, { id: 'old2', riotId: 'O#2', region: 'oce' }]);
+      assert.deepEqual(invoke(ch.ACCOUNTS_GET).map((x) => x.colorSlot), [0, 1], 'in list order, so colours stay as they were');
+      assert.deepEqual(store.getAccounts().map((x) => x.colorSlot), [0, 1], 'saved');
+      const added = addAccount({ riotId: 'N#3' });
+      assert.equal(added[2].colorSlot, 2);
+      invoke(ch.ACCOUNTS_REORDER, [added[2].id, 'old2', 'old1']);
+      invoke(ch.ACCOUNTS_DELETE, 'old2');
+      assert.deepEqual(invoke(ch.ACCOUNTS_GET).map((x) => [x.id, x.colorSlot]), [[added[2].id, 2], ['old1', 0]]);
+    });
+
     await t.test('delete + restore at the original index', () => {
       addAccount({ riotId: 'A#1' });
       const list = addAccount({ riotId: 'B#2' });

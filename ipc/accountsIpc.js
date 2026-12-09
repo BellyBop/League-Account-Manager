@@ -12,6 +12,7 @@ const { encryptPassword, decryptPassword, sanitizeAccount } = require('../lib/ac
 const { identityKey, identityRefusal, duplicateRefusal } = require('../lib/accountIdentity');
 const { DEFAULT_ACCOUNT_TYPE } = require('../lib/constants');
 const { decayState } = require('../lib/decay');
+const { assignColorSlots } = require('../lib/accountColors');
 
 const CLIPBOARD_CLEAR_DELAY_MS = 30 * 1000;
 const UNDO_DELETE_WINDOW_MS = 60 * 1000;
@@ -73,6 +74,9 @@ function registerAccountsIpc() {
   // does the same, so the ciphertext never leaves the main process.
   ipcMain.handle(channels.ACCOUNTS_GET, () => {
     const accounts = getAccounts();
+    // Lists saved before colour slots existed (or restored without them) get
+    // them here, once, in list order, so today's colours don't change.
+    if (assignColorSlots(accounts)) saveAccounts(accounts);
     for (const account of accounts) {
       account.netLpToday = computeNetLpToday(account);
     }
@@ -97,6 +101,7 @@ function registerAccountsIpc() {
     const refusal = identityRefusal(accounts, added);
     if (refusal) return { ok: false, error: refusal };
     accounts.push(added);
+    assignColorSlots(accounts);
     saveAccounts(accounts);
     return { ok: true, accounts: accounts.map(accountForRenderer) };
   });
