@@ -138,6 +138,11 @@ Produces `dist/LeagueAccountManager-Setup-x.x.x.exe` via `electron-builder`
 (unsigned — see the SmartScreen note above). A release also needs the generated
 `dist/latest.yml` uploaded alongside the `.exe` for the in-app updater to see it.
 
+`npm run screenshots` retakes `images/main.png`, `card.png`, `stats.png` and
+`statsQueues.png` from made-up accounts. It runs the app against a throwaway data
+folder with every Riot API and League Client call switched off, so your own accounts
+and API key are never used.
+
 ### Add your Riot API key (required)
 
 1. Sign in at <https://developer.riotgames.com/>
@@ -227,6 +232,9 @@ data automatically; use **↻** to refresh.
     per-game LP capture), `signedInPoll.js` (the regular poll of the Signed-in Account) and `liveGameContext.js`
     (read-only champ select for the live game panel), behind `index.js`
 - `preload.js` — the sandboxed bridge between the UI and the main process
+- `scripts/screenshots/` — `npm run screenshots`: `seed.js` (the made-up accounts),
+  `launch.js` (the app with Riot and the League Client stubbed out, and the captures)
+  and `run.js` (runs both)
 - `src/` — the UI (`index.html`, `styles.css`), as native ES modules with no bundler
   - `src/renderer.js` — the entry module (`<script type="module">`): init and event
     wiring

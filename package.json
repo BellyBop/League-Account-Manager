@@ -8,7 +8,8 @@
   "scripts": {
     "start": "set ELECTRON_RUN_AS_NODE=&& electron .",
     "dist": "set CSC_IDENTITY_AUTO_DISCOVERY=false&& electron-builder --win --publish never",
-    "test": "node --test \"test/**/*.test.js\""
+    "test": "node --test \"test/**/*.test.js\"",
+    "screenshots": "node scripts/screenshots/run.js"
   },
   "devDependencies": {
     "electron": "^31.0.0",
