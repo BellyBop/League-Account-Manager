@@ -50,6 +50,13 @@ test('the Decay warning on a card', async (t) => {
     assert.doesNotMatch(w.textContent, /\d/);
   });
 
+  await t.test('a run-out countdown asks to sign in, and says why', () => {
+    const w = warning({ kind: 'stale', reason: 'expired' });
+    assert.match(w.textContent, /Sign in to update Decay/);
+    assert.match(w.title, /has run out/);
+    assert.equal(R.sameDecayState({ kind: 'stale' }, { kind: 'stale', reason: 'expired' }), false);
+  });
+
   await t.test('inactive with no reading: Decaying', () => {
     assert.match(warning({ kind: 'decaying' }).textContent, /^⚠️ Decaying$/);
   });

@@ -71,6 +71,23 @@ test('inactive is only the fallback: a stored reading wins over it', () => {
   assert.deepEqual(decayState(account({ inactive: true, decay }), at(6)), { kind: 'countdown', daysLeft: 9 });
 });
 
+test('a countdown that has run out is never left at "starts today"', async (t) => {
+  const decay = { daysUntilDecay: 2, readAt: at(5), lastSoloGameAt: null };
+  await t.test('on its last day it still says 0', () => {
+    assert.deepEqual(decayState(account({ decay }), at(7)), { kind: 'countdown', daysLeft: 0 });
+  });
+  await t.test('past it, Riot\'s inactive flag decides again: Decaying', () => {
+    assert.deepEqual(decayState(account({ decay, inactive: true }), at(8)), { kind: 'decaying' });
+  });
+  await t.test('past it, with Riot not saying inactive: sign in to read it again', () => {
+    assert.deepEqual(decayState(account({ decay, inactive: false }), at(8)), { kind: 'stale', reason: 'expired' });
+    assert.deepEqual(decayState(account({ decay, inactive: false }), at(30)), { kind: 'stale', reason: 'expired' });
+  });
+  await t.test('and it is not notified about', () => {
+    assert.deepEqual(takeDecayNotifications([account({ decay })], at(8), new Map()), []);
+  });
+});
+
 test('a Solo/Duo game ending after lastSoloGameAt makes the reading stale', async (t) => {
   const decay = { daysUntilDecay: 5, readAt: at(5, 12), lastSoloGameAt: at(4) };
 
@@ -131,5 +148,5 @@ test('notifications: 3 or fewer days left, at most once per Account per local da
 
   assert.deepEqual(ids(takeDecayNotifications(accounts, at(5, 11), notifiedOn)), ['three:3', 'zero:0']);
   assert.deepEqual(ids(takeDecayNotifications(accounts, at(5, 23), notifiedOn)), [], 'already told today');
-  assert.deepEqual(ids(takeDecayNotifications(accounts, at(6, 8), notifiedOn)), ['three:2', 'four:3', 'zero:0'], 'a new local day');
+  assert.deepEqual(ids(takeDecayNotifications(accounts, at(6, 8), notifiedOn)), ['three:2', 'four:3'], 'a new local day (zero has run out: no more "starts today")');
 });

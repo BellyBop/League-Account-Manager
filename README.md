@@ -25,8 +25,9 @@ read your public match/rank data — everything else stays on your machine.
   The warning clears itself once the penalty runs out
 - **Decay warnings** for Diamond+ accounts: Days Until Decay is read from the League Client
   while the account is signed in and counted down after you sign out. The card warns at 7 or
-  fewer days, says **Decaying** when it has no reading and Riot marks the account inactive, and asks you to sign in
-  when a newer Solo/Duo game means the countdown is out of date. Optionally, a desktop
+  fewer days, says **Decaying** when Riot marks the account inactive and no countdown is still
+  running, and asks you to sign in when a newer Solo/Duo game means the countdown is out of date
+  or when it has run out. Optionally, a desktop
   notification at 3 or fewer days (**⚙ Settings**), at most once a day per account
 - **Notes**, **custom tags** (e.g. "flex only", "fresh 30", "duo account"), **favorites**,
   drag-to-reorder, and a compact or wide layout
@@ -192,8 +193,9 @@ data automatically; use **↻** to refresh.
   League Client (LCU) / Riot Client integration (collections, Loot, Decay, honor,
   penalties). For Stats: `dailyRecords.js` (Daily Records: the `dailyRecords.json`
   layout, writing a day, pruning, the backup merge), `historyFill.js` (the
-  background fill of past days from match history) and `queues.js` (Queue display
-  names)
+  background fill of past days from match history), `queues.js` (Queue display
+  names) and `accountColors.js` (each Account's stored colour slot, so its colour
+  never depends on its place in the list)
   - `lib/riotApi/` — all outbound Riot API calls; the API key never leaves the main
     process: `http.js` (`riotGet` and response parsing, the only way out to the API,
     and the key check), `dataDragon.js` (static data and icon URLs), `accountData.js`
@@ -236,8 +238,9 @@ data automatically; use **↻** to refresh.
     - `mastery.js` — the mastery widget
     - `dailyData.js` — the Daily Records in the UI: loading them, day keys, rank
       series and Queue totals
-    - `charts.js` — the SVG charts (line chart, net bars, sparklines, mini bars) and
-      Account colours
+    - `charts.js` — the SVG charts (line chart, net bars, sparklines, mini bars), the
+      rank ladder they plot on (rank points, rank text, axis labels) and Account
+      colours (from each Account's colour slot)
     - `rankHistory.js` — the Rank history section on each card
     - `statsData.js` — Stats figures: Periods, Seasons, "Only main", Queue grouping,
       daily net LP

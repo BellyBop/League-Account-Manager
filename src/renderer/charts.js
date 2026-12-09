@@ -113,12 +113,16 @@ function hslToHex(h, s, l) {
   return '#' + [0, 8, 4].map((n) => Math.round(f(n) * 255).toString(16).padStart(2, '0')).join('');
 }
 
-// An Account's colour comes from its place in the whole Account list (or in
-// `all`, when given), never from where it sorts or which others are shown.
-export function accountColor(accountId, all = accounts) {
-  const index = all.findIndex((a) => a.id === accountId);
-  if (index < 0) return ACCOUNT_COLOR_UNKNOWN;
-  return index < ACCOUNT_COLORS.length ? ACCOUNT_COLORS[index] : generatedColor(index - ACCOUNT_COLORS.length);
+// An Account's colour comes from its stored colour slot (lib/accountColors.js
+// assigns them; the check below is its isSlot, which the renderer can't
+// require), never from where it sorts, where it sits in the list or which
+// others are shown. The main process gives every Account a slot before the
+// list reaches the window; the list position is only a stopgap.
+export function accountColor(accountId) {
+  const account = accounts.find((a) => a.id === accountId);
+  if (!account) return ACCOUNT_COLOR_UNKNOWN;
+  const slot = Number.isInteger(account.colorSlot) && account.colorSlot >= 0 ? account.colorSlot : accounts.indexOf(account);
+  return slot < ACCOUNT_COLORS.length ? ACCOUNT_COLORS[slot] : generatedColor(slot - ACCOUNT_COLORS.length);
 }
 
 // "5 Mar" from a day key.

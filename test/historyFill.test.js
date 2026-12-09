@@ -241,6 +241,65 @@ test('after midnight, the days since the fill began are rebuilt from match histo
   assert.deepEqual(day.rank.solo, gold);
 });
 
+test('after midnight with no key or an expired key, the days the refresh wrote are kept until the fill can rebuild them', async () => {
+  for (const pause of ['noKey', 'expiredKey']) {
+    reset();
+    const history = makeHistory(20);
+    const riot = fakeRiot(history);
+    const { fill } = makeFill(riot);
+    await drain(fill);
+    const partial = { queues: { solo: { games: 1, wins: 1, losses: 0, seconds: 1800 } }, rank: { solo: null, flex: null, fives: null } };
+    writeDayRecord('a1', '2026-03-05', partial);
+    clock = NOW + DAY;
+    if (pause === 'noKey') store.saveSettings({ ...store.getSettings(), apiKey: '' });
+    else riot.failWith = Object.assign(new Error('EXPIRED_KEY'), { code: 401 });
+    assert.equal(await fill.step(), 'paused');
+    assert.deepEqual(readDailyRecords().records.a1['2026-03-05'], partial, `${pause}: the 5th keeps its games`);
+  }
+});
+
+test('a key that expires part-way through a forward window leaves every day as the refresh wrote it', async () => {
+  reset();
+  const history = makeHistory(10);
+  const riot = fakeRiot(history);
+  const { fill } = makeFill(riot);
+  await drain(fill);
+  // The refresh wrote 14 games for the 5th; Riot has 15, more than a page.
+  const written = { queues: { solo: { games: 14, wins: 14, losses: 0, seconds: 14 * 600 } }, rank: { solo: null, flex: null, fives: null } };
+  writeDayRecord('a1', '2026-03-05', written);
+  history.unshift(...Array.from({ length: 15 }, (_, i) => ({
+    matchId: `OC1_${4000 - i}`, queueId: 420, win: true, remake: false, durationSec: 600,
+    gameEndTimestamp: NOW + 9 * HOUR - i * 10 * 60 * 1000,
+  })));
+  clock = NOW + DAY;
+  assert.equal(await fill.step(), 'page', 'the first page of the window');
+  riot.failWith = Object.assign(new Error('EXPIRED_KEY'), { code: 401 });
+  assert.equal(await fill.step(), 'paused');
+  assert.deepEqual(readDailyRecords().records.a1['2026-03-05'], written, 'not part of a page');
+  riot.failWith = null;
+  fill.resume();
+  assert.equal(await drain(fill), 'idle');
+  const fifthGames = history.filter((m) => new Date(m.gameEndTimestamp).getDate() === 5);
+  assert.equal(totals({ x: readDailyRecords().records.a1['2026-03-05'] }).games, fifthGames.length, 'then every game, once');
+});
+
+test('a forward window that runs over several pages clears each day once, not again on a later page', async () => {
+  reset();
+  // 25 games on the 5th, after the fill began, so the window takes 3 pages.
+  const history = makeHistory(10);
+  const { fill } = makeFill(fakeRiot(history));
+  await drain(fill);
+  const evening = Array.from({ length: 25 }, (_, i) => ({
+    matchId: `OC1_${3000 - i}`, queueId: 420, win: true, remake: false, durationSec: 600,
+    gameEndTimestamp: NOW + 9 * HOUR - i * 10 * 60 * 1000,
+  }));
+  history.unshift(...evening);
+  clock = NOW + DAY;
+  assert.equal(await drain(fill), 'idle');
+  const fifthGames = history.filter((m) => new Date(m.gameEndTimestamp).getDate() === 5);
+  assert.equal(totals({ x: readDailyRecords().records.a1['2026-03-05'] }).games, fifthGames.length);
+});
+
 test('progress counts only Accounts with a known puuid and survives a restart', async () => {
   reset({ accounts: [
     { id: 'a1', riotId: 'A#1', region: 'oce', cache: { puuid: 'p1' } },

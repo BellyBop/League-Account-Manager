@@ -308,6 +308,12 @@ describe('backup: local and cloud backup / restore', () => {
       assert.deepEqual(a.loot, loot);
     });
 
+    await t.test('the colour slot travels; a bad one is dropped for the next load to replace', () => {
+      const [a, b] = backup.normalizeRestoredAccounts([{ id: 'a', colorSlot: 4 }, { id: 'b', colorSlot: 'red' }]);
+      assert.equal(a.colorSlot, 4);
+      assert.equal('colorSlot' in b, false);
+    });
+
     await t.test('a malformed Loot object restores as clean numbers only (untrusted input)', () => {
       const [a] = backup.normalizeRestoredAccounts([{ loot: {
         orangeEssence: '1250', mythicEssence: -4, keys: 2.5, keyFragments: Infinity, chests: { n: 1 },

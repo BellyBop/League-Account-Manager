@@ -45,24 +45,29 @@ test('rank points and LP gained', async (t) => {
 
 test('Account colours', async (t) => {
   await t.test('colour follows the Account, not its position among the shown ones', () => {
-    const all = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
-    // The slot comes from the Account's place in the whole Account list, so
-    // ticking b off in the Stats panel leaves c's colour alone.
-    R.run("setAccounts([{ id: 'a' }, { id: 'b' }, { id: 'c' }])");
+    // Ticking b off in the Stats panel leaves c's colour alone.
+    R.run("setAccounts([{ id: 'a', colorSlot: 0 }, { id: 'b', colorSlot: 1 }, { id: 'c', colorSlot: 2 }])");
     assert.equal(R.accountColor('c'), '#00a888');
     assert.equal(R.accountColor('a'), '#338ced');
-    assert.equal(R.accountColor('c', all.filter((a) => a.id !== 'b')), '#e76624', 'only an explicit list changes it');
+    R.run('setAccounts([])');
+  });
+
+  await t.test('colour follows the stored slot, so reordering or deleting Accounts changes no one else', () => {
+    R.run("setAccounts([{ id: 'c', colorSlot: 2 }, { id: 'a', colorSlot: 0 }])");
+    assert.equal(R.accountColor('c'), '#00a888');
+    assert.equal(R.accountColor('a'), '#338ced');
     R.run('setAccounts([])');
   });
 
   await t.test('eight validated slots, then a unique generated colour for every further Account', () => {
-    const many = Array.from({ length: 40 }, (_, i) => ({ id: `x${i}` }));
-    const colours = many.map((a) => R.accountColor(a.id, many));
+    R.run('setAccounts(Array.from({ length: 40 }, (_, i) => ({ id: `x${i}`, colorSlot: i })))');
+    const colours = Array.from({ length: 40 }, (_, i) => R.accountColor(`x${i}`));
     assert.deepEqual(colours.slice(0, 8), ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263']);
     assert.equal(new Set(colours).size, colours.length, 'no two Accounts share a colour');
     colours.forEach((c) => assert.match(c, /^#[0-9a-f]{6}$/));
-    assert.equal(R.accountColor('nobody', many), '#8a94a6', 'an unknown Account is grey');
+    assert.equal(R.accountColor('nobody'), '#8a94a6', 'an unknown Account is grey');
     assert.ok(!colours.includes('#8a94a6'));
+    R.run('setAccounts([])');
   });
 });
 
