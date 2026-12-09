@@ -9,6 +9,7 @@ const { ensureTodayMatches, todayWinLoss, todayPlaytimeSeconds } = require('../l
 const { todayKey } = require('../lib/rank');
 const { computeGoalProgress } = require('../lib/goals');
 const { computeNetLpToday } = require('../lib/lpLog');
+const { decayState } = require('../lib/decay');
 
 // Shared by the game-details handlers: the renderer only names the account
 // and the match; region and puuid come from the stored account, and the
@@ -87,7 +88,8 @@ function registerRiotDataIpc() {
       });
       saveMatchCache({ ...loadMatchCache(), ...matchCache });
       if (!stored) return { ok: false, error: 'NOT_FOUND' }; // deleted while we were fetching
-      return { ok: true, data, sessionLP, goalProgress, playtimeToday, netLpToday: stored.netLpToday, fivesQueueIds };
+      // New games or a new rank can change what the card says about Decay.
+      return { ok: true, data, sessionLP, goalProgress, playtimeToday, netLpToday: stored.netLpToday, fivesQueueIds, decayState: decayState(stored, Date.now()) };
     } catch (err) {
       return { ok: false, error: err.message || String(err) };
     }

@@ -6,7 +6,7 @@ const { getCurrentSummoner } = require('../lib/leagueClient');
 const { getAccounts, saveAccounts } = require('../lib/store');
 const { recordLpDelta } = require('../lib/lpLog');
 const { sameLoot } = require('../lib/loot');
-const { decayToStore } = require('../lib/decay');
+const { decayToStore, decayState } = require('../lib/decay');
 const { signedInLookup, findSignedInAccount } = require('../lib/accountIdentity');
 const { isLivePhase, resetLiveGameCache } = require('../lib/liveGame');
 const { getDDragonVersion, getChampionIdSet, profileIconUrl } = require('../lib/riotApi');
@@ -174,7 +174,6 @@ function registerLeagueClientIpc() {
     // game can mark it stale. No reading keeps the stored one; an unchanged
     // reading on the same local day writes nothing.
     const newDecay = matched && summoner.decay ? decayToStore(matched, summoner.decay) : null;
-    const decay = newDecay || (matched && matched.decay) || null;
 
     // Persist inventory + any just-happened per-game LP change onto the matched
     // account, in ONE write. This handler runs on every 15s poll, so: (a) only
@@ -204,7 +203,9 @@ function registerLeagueClientIpc() {
       matchedAccountType: matched ? matched.accountType : null,
       inventory,
       loot,
-      decay,
+      // The matched Account's Decay state with any new reading (see
+      // lib/decay.js); the renderer mirrors it onto the card.
+      decayState: matched ? decayState({ ...matched, decay: newDecay || matched.decay }, Date.now()) : null,
       standing: standingInfo ? standingInfo.standing : null,
       standingAccountId: standingInfo ? standingInfo.accountId : null,
       gameJustEnded: summoner.gameJustEnded,

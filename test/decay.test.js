@@ -19,6 +19,17 @@ test('days left counts down by whole local days since the reading', () => {
   assert.equal(daysLeft(reading, at(10, 9)), 7);
 });
 
+test('days left counts local days across a DST change', () => {
+  // Sydney leaves daylight saving at 03:00 on Sunday 2026-04-05: a 25-hour day.
+  const april = (day, hour) => new Date(2026, 3, day, hour).getTime();
+  const reading = { daysUntilDecay: 10, readAt: april(4, 23) };
+  assert.equal(daysLeft(reading, april(5, 23)), 9, 'the 25-hour day is one day');
+  assert.equal(daysLeft(reading, april(6, 0)), 8);
+  // And entering it, 03:00 on Sunday 2026-10-04: a 23-hour day.
+  const october = (day, hour) => new Date(2026, 9, day, hour).getTime();
+  assert.equal(daysLeft({ daysUntilDecay: 10, readAt: october(3, 23) }, october(5, 0)), 8);
+});
+
 test('days left never goes below 0', () => {
   assert.equal(daysLeft({ daysUntilDecay: 2, readAt: at(5) }, at(20)), 0);
 });
@@ -55,12 +66,12 @@ test('with no reading, Riot\'s inactive flag decides: Decaying, or nothing', () 
   assert.equal(decayState(noFlag, at(5)), null);
 });
 
-test('an Account Riot already marks inactive shows Decaying even over an older countdown', () => {
+test('inactive is only the fallback: a stored reading wins over it', () => {
   const decay = { daysUntilDecay: 10, readAt: at(5), lastSoloGameAt: null };
-  assert.deepEqual(decayState(account({ inactive: true, decay }), at(6)), { kind: 'decaying' });
+  assert.deepEqual(decayState(account({ inactive: true, decay }), at(6)), { kind: 'countdown', daysLeft: 9 });
 });
 
-test('a Solo/Duo game newer than the reading makes it stale', async (t) => {
+test('a Solo/Duo game ending after lastSoloGameAt makes the reading stale', async (t) => {
   const decay = { daysUntilDecay: 5, readAt: at(5, 12), lastSoloGameAt: at(4) };
 
   await t.test('from the last games on the card', () => {
@@ -73,9 +84,19 @@ test('a Solo/Duo game newer than the reading makes it stale', async (t) => {
     assert.deepEqual(decayState(account({ decay, games: [soloGame(at(4))], todayMatches }), at(7)), { kind: 'stale' });
   });
 
-  await t.test('but not a game the reading already counted (match history caught up after it was read)', () => {
+  await t.test('even one that ended before readAt (match history caught up after the reading)', () => {
     const games = [soloGame(at(5, 11)), soloGame(at(4))];
-    assert.deepEqual(decayState(account({ decay, games }), at(7)), { kind: 'countdown', daysLeft: 3 });
+    assert.deepEqual(decayState(account({ decay, games }), at(7)), { kind: 'stale' });
+  });
+
+  await t.test('but not the game the reading knew about', () => {
+    assert.deepEqual(decayState(account({ decay, games: [soloGame(at(4))] }), at(7)), { kind: 'countdown', daysLeft: 3 });
+  });
+
+  await t.test('with no game known at the reading, any Solo/Duo game', () => {
+    const none = { ...decay, lastSoloGameAt: null };
+    assert.deepEqual(decayState(account({ decay: none, games: [soloGame(at(3))] }), at(7)), { kind: 'stale' });
+    assert.deepEqual(decayState(account({ decay: none }), at(7)), { kind: 'countdown', daysLeft: 3 });
   });
 
   await t.test('and not another Queue, or a remake', () => {

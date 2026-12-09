@@ -14,7 +14,7 @@ import {
 import { render } from './accountList.js';
 import { standingKey, sameInventory, jumpToCard } from './cards.js';
 import { sameLoot } from './loot.js';
-import { sameDecay } from './decay.js';
+import { sameDecayState } from './decay.js';
 import { updateLivePanel } from './liveGame.js';
 import { schedulePostGameRefresh } from './refreshSchedule.js';
 import { trayTodayText } from './today.js';
@@ -85,13 +85,13 @@ async function runSignedInAccountRefresh(forceInventory) {
     }
   }
 
-  // Days Until Decay — the main process stored any new reading (account.decay);
-  // mirror it so the card's warning updates straight away.
-  const freshDecay = signedInAccountStatus.decay;
-  if (freshDecay && signedInAccountStatus.matchedAccountId) {
+  // Decay — the main process stored any new reading and worked out the
+  // matched card's Decay state; mirror it so the warning updates straight away.
+  if (signedInAccountStatus.matchedAccountId) {
     const matched = accounts.find((a) => a.id === signedInAccountStatus.matchedAccountId);
-    if (matched && !sameDecay(matched.decay, freshDecay)) {
-      matched.decay = freshDecay;
+    const fresh = signedInAccountStatus.decayState || null;
+    if (matched && !sameDecayState(matched.decayState, fresh)) {
+      matched.decayState = fresh;
       if (!(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) render();
     }
   }
