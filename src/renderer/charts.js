@@ -113,13 +113,15 @@ function hslToHex(h, s, l) {
   return '#' + [0, 8, 4].map((n) => Math.round(f(n) * 255).toString(16).padStart(2, '0')).join('');
 }
 
-// An Account's colour comes from its stored colour slot (lib/accountColors.js),
-// never from where it sorts, where it sits in the list or which others are
-// shown. `all` is the list to look it up in (the whole Account list by default).
-export function accountColor(accountId, all = accounts) {
-  const account = all.find((a) => a.id === accountId);
+// An Account's colour comes from its stored colour slot (lib/accountColors.js
+// assigns them; the check below is its isSlot, which the renderer can't
+// require), never from where it sorts, where it sits in the list or which
+// others are shown. The main process gives every Account a slot before the
+// list reaches the window; the list position is only a stopgap.
+export function accountColor(accountId) {
+  const account = accounts.find((a) => a.id === accountId);
   if (!account) return ACCOUNT_COLOR_UNKNOWN;
-  const slot = Number.isInteger(account.colorSlot) && account.colorSlot >= 0 ? account.colorSlot : all.indexOf(account);
+  const slot = Number.isInteger(account.colorSlot) && account.colorSlot >= 0 ? account.colorSlot : accounts.indexOf(account);
   return slot < ACCOUNT_COLORS.length ? ACCOUNT_COLORS[slot] : generatedColor(slot - ACCOUNT_COLORS.length);
 }
 
