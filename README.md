@@ -42,6 +42,8 @@ BE/RP, Loot, collections, Days Until Decay, honor and penalties aren't in Riot's
 League/Riot Client while that account is signed in on this PC, then kept on the card. A
 suspended account only needs to sign in to the Riot Client for its warning to show.
 
+<img src="images/card.png" alt="A Diamond card with a Decay warning, Rank history and Loot" width="430" />
+
 ### Stats
 Switch with **Accounts | Stats** at the top. Pick a Period (7 days, 30 days, the Season
 or Lifetime) and any mix of Accounts in the side panel, or just your **Only main** ones.
@@ -51,6 +53,10 @@ or Lifetime) and any mix of Accounts in the side panel, or just your **Only main
   and the rest
 - **Top mastery** across all your accounts
 - Every Account keeps its own colour in the charts, however you sort or reorder them
+
+![Stats tab, Solo/Duo](images/stats.png)
+
+<img src="images/statsQueues.png" alt="Stats tab, playtime by Queue" width="700" />
 
 Past games are filled in from match history in the background, a little at a time, so
 Stats covers days the app wasn't open. Rank can't be filled in (Riot doesn't keep it), so
