@@ -1,7 +1,7 @@
 // Decay on cards (see GLOSSARY.md): a Diamond+ card warns when its Solo/Duo
 // Decay is 7 or fewer days away, asks for a sign-in when the stored reading is
-// stale, and says "Decaying" when it has no reading and Riot marks the
-// Account inactive.
+// stale or its countdown has run out, and says "Decaying" when Riot marks the
+// Account inactive and there is no countdown still running.
 //
 // The state itself (account.decayState) is worked out in the main process by
 // lib/decay.js's decayState and sent with each Account; this module only
@@ -16,11 +16,11 @@
 const DECAY_WARN_DAYS = 7;
 const DECAY_URGENT_DAYS = 3;
 
-// Same Decay state: null, or { kind: 'countdown', daysLeft } | { kind: 'stale' }
-// | { kind: 'decaying' }.
+// Same Decay state: null, or { kind: 'countdown', daysLeft }
+// | { kind: 'stale', reason? } | { kind: 'decaying' }.
 export function sameDecayState(a, b) {
   if (!a || !b) return (a || null) === (b || null);
-  return a.kind === b.kind && a.daysLeft === b.daysLeft;
+  return a.kind === b.kind && a.daysLeft === b.daysLeft && a.reason === b.reason;
 }
 
 function decayLine(state) {
@@ -28,7 +28,10 @@ function decayLine(state) {
     return { icon: '⚠️', text: 'Decaying', title: 'Riot marks this account inactive in Solo/Duo: its rank is decaying. Play a ranked Solo/Duo game.' };
   }
   if (state.kind === 'stale') {
-    return { icon: '🔄', text: 'Sign in to update Decay', title: 'A Solo/Duo game was played since Days Until Decay was last read. Sign in to this account to read it again.' };
+    const why = state.reason === 'expired'
+      ? 'The last Days Until Decay reading has run out, but Riot doesn\'t mark this account inactive.'
+      : 'A Solo/Duo game was played since Days Until Decay was last read.';
+    return { icon: '🔄', text: 'Sign in to update Decay', title: `${why} Sign in to this account to read it again.` };
   }
   const days = state.daysLeft;
   return {

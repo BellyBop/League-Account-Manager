@@ -25,8 +25,9 @@ read your public match/rank data — everything else stays on your machine.
   The warning clears itself once the penalty runs out
 - **Decay warnings** for Diamond+ accounts: Days Until Decay is read from the League Client
   while the account is signed in and counted down after you sign out. The card warns at 7 or
-  fewer days, says **Decaying** when it has no reading and Riot marks the account inactive, and asks you to sign in
-  when a newer Solo/Duo game means the countdown is out of date. Optionally, a desktop
+  fewer days, says **Decaying** when Riot marks the account inactive and no countdown is still
+  running, and asks you to sign in when a newer Solo/Duo game means the countdown is out of date
+  or when it has run out. Optionally, a desktop
   notification at 3 or fewer days (**⚙ Settings**), at most once a day per account
 - **Notes**, **custom tags** (e.g. "flex only", "fresh 30", "duo account"), **favorites**,
   drag-to-reorder, and a compact or wide layout
