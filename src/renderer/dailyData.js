@@ -98,13 +98,14 @@ export function queueTotals(accountId, days, matches, fivesQueueIds = []) {
   return t;
 }
 
-// The earliest day any of the Accounts has a rank reading in any ranked
-// Queue, or null.
-export function rankTrackedSince(accountIds) {
+// The earliest day any of the Accounts has a rank reading, or null: in
+// `queue` ('solo' or 'flex') when given, otherwise in either.
+export function rankTrackedSince(accountIds, queue) {
   let earliest = null;
   for (const id of accountIds) {
     for (const [day, rec] of Object.entries(recordsFor(id))) {
-      if (rec && rec.rank && (rec.rank.solo || rec.rank.flex) && (earliest == null || day < earliest)) earliest = day;
+      const has = rec && rec.rank && (queue ? rec.rank[queue] : rec.rank.solo || rec.rank.flex);
+      if (has && (earliest == null || day < earliest)) earliest = day;
     }
   }
   return earliest;

@@ -175,15 +175,41 @@ test('Playtime by Queue totals match the per-Account table', () => {
   assert.match(text(tableTotal), /5h 15m/);
 });
 
+test('with one Queue picked, its highlighted Playtime by Queue row matches the per-Account total', () => {
+  seed();
+  R.run("statsState.queue = 'name:ARAM'");
+  R.renderStats();
+  const current = all(main(), 'stats-playtime-row').find((r) => r.className.includes('current'));
+  const tableTotal = one(main(), 'stats-total-row');
+  assert.ok(current, 'the picked Queue is highlighted');
+  assert.match(text(current), /ARAM.*2h.*6/);
+  assert.match(text(tableTotal), /6.*2h/);
+  assert.match(text(one(main(), 'stats-playtime')), /ARAM highlighted/);
+});
+
+test('"Only main" shows as pressed while exactly the Main Accounts are picked', () => {
+  seed();
+  const onlyMain = () => one(rail(), 'stats-only-main');
+  assert.equal(onlyMain().getAttribute('aria-pressed'), 'false');
+  onlyMain().click();
+  assert.equal(onlyMain().getAttribute('aria-pressed'), 'true');
+  assert.equal(one(rail(), 'stats-all').getAttribute('aria-pressed'), 'false');
+  pick('acard', 'account', 'a2').click();
+  assert.equal(onlyMain().getAttribute('aria-pressed'), 'false');
+});
+
 test('the progress line shows filling, paused and done', () => {
   seed();
   const line = () => R.byId('statsProgress').textContent;
   R.run('setFillProgress({ accountsDone: 1, accountsTotal: 2, gamesScanned: 140, paused: false })');
   R.renderFillProgress();
   assert.match(line(), /Filling history: 1 of 2 Accounts · 140 games/);
-  R.run('setFillProgress({ accountsDone: 1, accountsTotal: 2, gamesScanned: 140, paused: true })');
+  R.run("setFillProgress({ accountsDone: 1, accountsTotal: 2, gamesScanned: 140, paused: true, pauseReason: 'expiredKey' })");
   R.renderFillProgress();
   assert.match(line(), /Paused: API key expired/);
+  R.run("setFillProgress({ accountsDone: 0, accountsTotal: 2, gamesScanned: 0, paused: true, pauseReason: 'noKey' })");
+  R.renderFillProgress();
+  assert.match(line(), /Paused: add a Riot API key in Settings/);
   R.run('setFillProgress({ accountsDone: 2, accountsTotal: 2, gamesScanned: 300, paused: false })');
   R.renderFillProgress();
   assert.match(line(), /History complete · 300 games/);

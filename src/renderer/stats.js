@@ -11,7 +11,7 @@
 
 import { el, accounts, settings, node } from './shared.js';
 import {
-  loadDailyRecords, fillProgress, setFillProgress, localDayKey, rankSeries, queueTotals, rankTrackedSince,
+  loadDailyRecords, fillProgress, setFillProgress, queueNames, localDayKey, rankSeries, queueTotals, rankTrackedSince,
 } from './dailyData.js';
 import {
   lineChart, chartWithLegend, netBars, sparkline, miniBars, rankPoints, lpGained, accountColor, rankText, shortDate,
@@ -215,7 +215,7 @@ function renderRail(days) {
       saveStatsSelection();
       renderStats();
     }),
-    toggleButton('seg-btn stats-only-main', 'Only main', false, () => {
+    toggleButton('seg-btn stats-only-main', 'Only main', isOnlyMain(), () => {
       statsState.selected = new Set(onlyMainIds(accounts));
       saveStatsSelection();
       renderStats();
@@ -227,6 +227,13 @@ function renderRail(days) {
   const cards = node('div', 'alist');
   for (const account of accounts) cards.appendChild(accountCard(account, days));
   rail.appendChild(cards);
+}
+
+// Exactly the Main Accounts are picked (and not every Account, which is All).
+function isOnlyMain() {
+  if (!statsState.selected) return false;
+  const mains = onlyMainIds(accounts);
+  return mains.length > 0 && mains.length === statsState.selected.size && mains.every((id) => statsState.selected.has(id));
 }
 
 function accountCard(account, days) {
@@ -266,7 +273,8 @@ export function renderFillProgress() {
     line.textContent = '';
     return;
   }
-  if (p.paused) line.textContent = `Paused: API key expired · ${p.gamesScanned} games so far`;
+  if (p.paused && p.pauseReason === 'noKey') line.textContent = 'Paused: add a Riot API key in Settings to fill history';
+  else if (p.paused) line.textContent = `Paused: API key expired · ${p.gamesScanned} games so far`;
   else if (p.accountsDone >= p.accountsTotal) line.textContent = `History complete · ${p.gamesScanned} games`;
   else line.textContent = `Filling history: ${p.accountsDone} of ${p.accountsTotal} Accounts · ${p.gamesScanned} games`;
   line.title = 'Past games, wins, losses and playtime are filled in from match history in the background. Rank history starts from when this was installed.';
@@ -320,7 +328,7 @@ function renderRanked(main, days, figures) {
   const perDay = days.map((_, i) => figures.reduce((s, f) => s + f.daily[i], 0));
   let best = -1;
   perDay.forEach((v, i) => { if (v > 0 && (best === -1 || v > perDay[best])) best = i; });
-  const queueName = statsState.queue === 'solo' ? 'Solo/Duo' : 'Flex';
+  const queueName = queueNames[statsState.queue] || statsState.queue;
   main.appendChild(tiles([
     { k: 'Net LP', v: signedLp(net), d: `${figures.length} Account${figures.length === 1 ? '' : 's'} combined`, cls: net > 0 ? 'pos' : net < 0 ? 'neg' : '' },
     { k: 'Games', v: String(sum.games), d: `${sum.wins}W ${sum.losses}L` },
@@ -329,7 +337,7 @@ function renderRanked(main, days, figures) {
     { k: 'Best day', v: best === -1 ? '—' : `${signedLp(perDay[best])} LP`, d: best === -1 ? 'no LP gained yet' : shortDate(days[best]), cls: best === -1 ? '' : 'pos' },
   ]));
 
-  const since = rankTrackedSince(figures.map((f) => f.account.id));
+  const since = rankTrackedSince(figures.map((f) => f.account.id), statsState.queue);
   const chartPanel = panel('stats-lp-chart', 'LP over time', since ? `Rank tracked since ${shortDate(since)}` : 'No rank readings yet');
   chartPanel.appendChild(segmentedControl([{ key: 'lp', label: 'LP gained' }, { key: 'rank', label: 'Rank' }], statsState.metric, 'metric', (key) => {
     statsState.metric = key;
@@ -447,7 +455,7 @@ function renderUnranked(main, days, figures) {
     { k: 'Playtime', v: statsDuration(sum.seconds), d: label },
   ]));
   main.appendChild(node('p', 'stats-note', 'No rank or LP charts here: pick Solo/Duo or Flex to see them.'));
-  main.appendChild(playtimePanel(queues));
+  main.appendChild(playtimePanel(queues, current && statsState.queue !== 'all' ? current.name : null));
 
   const p = panel('stats-accounts', 'Per Account', 'sorted by playtime');
   const { t, body } = table([['Account'], ['Games', true], ['W / L', true], ['Playtime', true]]);
@@ -465,9 +473,11 @@ function renderUnranked(main, days, figures) {
 }
 
 // One row per Queue played (selected Accounts, this Period): an hours bar,
-// then games, W/L and win rate, and an All Queues total.
-function playtimePanel(queues) {
-  const p = panel('stats-playtime', 'Playtime by Queue', 'every Queue, selected Accounts, this Period');
+// then games, W/L and win rate, and an All Queues total. With one Queue
+// picked its row is highlighted: that row is what the per-Account table sums.
+function playtimePanel(queues, pickedName) {
+  const sub = `every Queue, selected Accounts, this Period${pickedName ? ` · ${pickedName} highlighted` : ''}`;
+  const p = panel('stats-playtime', 'Playtime by Queue', sub);
   const played = queues.filter((q) => q.games > 0).sort((a, b) => b.seconds - a.seconds);
   const max = Math.max(1, ...played.map((q) => q.seconds));
   const { t, body } = table([['Queue'], ['Time played'], ['Hours', true], ['Games', true], ['W / L', true], ['Win rate', true]]);

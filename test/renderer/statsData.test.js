@@ -62,6 +62,18 @@ test('"Rank tracked since" is the earliest day with any rank among the given Acc
   assert.equal(R.rankTrackedSince([]), null);
 });
 
+test('"Rank tracked since" for one Queue counts only readings for that Queue', () => {
+  setRecords({
+    a: {
+      '2026-03-01': { queues: {}, rank: { solo: reading('GOLD', 'I', 1), flex: null } },
+      '2026-03-04': { queues: {}, rank: { solo: null, flex: reading('IRON', 'IV', 0) } },
+    },
+  });
+  assert.equal(R.rankTrackedSince(['a'], 'flex'), '2026-03-04');
+  assert.equal(R.rankTrackedSince(['a'], 'solo'), '2026-03-01');
+  assert.equal(R.rankTrackedSince(['a']), '2026-03-01');
+});
+
 test('Queues: grouped by name, ranked first, with hours and games for the Period', () => {
   setRecords({
     a: {

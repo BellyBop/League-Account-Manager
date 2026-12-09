@@ -103,7 +103,7 @@ function historyBody(section, account) {
   if (net != null) parts.push(`${net > 0 ? '+' : ''}${net} LP`);
   wrap.appendChild(node('div', 'history-summary', parts.join(' · ')));
 
-  const since = rankTrackedSince([account.id]);
+  const since = rankTrackedSince([account.id], choice.queue);
   if (since) wrap.appendChild(node('div', 'history-note', `Rank tracked since ${shortDate(since)}. Last 30 days.`));
   return wrap;
 }

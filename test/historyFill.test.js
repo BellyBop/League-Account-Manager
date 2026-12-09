@@ -104,7 +104,7 @@ test('fills past days to the end of history and marks the Account done', async (
   assert.equal(days['2026-03-05'], undefined, 'today belongs to the refresh, not the fill');
   assert.deepEqual(days['2026-03-04'].queues.solo, { games: 2, wins: 2, losses: 0, seconds: 3600 });
   assert.equal(days['2026-03-04'].queues.q450.losses, 1);
-  assert.deepEqual(progress[progress.length - 1], { accountsDone: 1, accountsTotal: 1, gamesScanned: pastGames.length, paused: false });
+  assert.deepEqual(progress[progress.length - 1], { accountsDone: 1, accountsTotal: 1, gamesScanned: pastGames.length, paused: false, pauseReason: null });
   const calls = riot.calls.length;
   assert.equal(await fill.step(), 'idle');
   assert.equal(riot.calls.length, calls, 'a done Account costs no more calls');
@@ -145,6 +145,7 @@ test('an expired key pauses the fill; saving a key resumes it', async () => {
   riot.failWith = Object.assign(new Error('EXPIRED_KEY'), { code: 401 });
   assert.equal(await fill.step(), 'paused');
   assert.equal(progress[progress.length - 1].paused, true);
+  assert.equal(progress[progress.length - 1].pauseReason, 'expiredKey');
   const calls = riot.calls.length;
   assert.equal(await fill.step(), 'paused');
   assert.equal(riot.calls.length, calls, 'no calls while paused');
@@ -153,6 +154,16 @@ test('an expired key pauses the fill; saving a key resumes it', async () => {
   fill.resume();
   assert.equal(progress[progress.length - 1].paused, false);
   assert.equal(await drain(fill), 'idle');
+});
+
+test('no API key at all pauses with its own reason', async () => {
+  reset();
+  store.saveSettings({ ...store.getSettings(), apiKey: '' });
+  const riot = fakeRiot(makeHistory(5));
+  const { fill, progress } = makeFill(riot);
+  assert.equal(await fill.step(), 'paused');
+  assert.equal(riot.calls.length, 0);
+  assert.equal(progress[progress.length - 1].pauseReason, 'noKey');
 });
 
 test('a 403 pauses too; other errors and half-loaded pages retry without moving on', async () => {
@@ -184,14 +195,27 @@ test('waits while a user refresh is running', async () => {
   assert.equal(await fill.step(), 'page');
 });
 
-test('days that already had games (a restore) are skipped, not counted twice', async () => {
+test('a day that already had games (a restore, or a capped refresh) is rebuilt from match history, not counted twice', async () => {
   reset();
   const history = makeHistory(30);
-  const restored = { queues: { solo: { games: 9, wins: 9, losses: 0, seconds: 9 } }, rank: { solo: null, flex: null } };
-  writeDayRecord('a1', '2026-03-03', restored);
+  const gold = { tier: 'GOLD', division: 'I', lp: 2 };
+  writeDayRecord('a1', '2026-03-03', { queues: { solo: { games: 1, wins: 1, losses: 0, seconds: 9 } }, rank: { solo: gold, flex: null } });
   const { fill } = makeFill(fakeRiot(history));
   await drain(fill);
-  assert.deepEqual(readDailyRecords().records.a1['2026-03-03'], restored);
+  const day = readDailyRecords().records.a1['2026-03-03'];
+  const thirdGames = history.filter((m) => new Date(m.gameEndTimestamp).getDate() === 3);
+  assert.ok(thirdGames.length > 1);
+  assert.equal(totals({ x: day }).games, thirdGames.length, 'every game of the 3rd, once');
+  assert.deepEqual(day.rank.solo, gold, 'rank kept');
+});
+
+test('a restored day older than Riot has history for is kept as it was', async () => {
+  reset();
+  const restored = { queues: { solo: { games: 9, wins: 9, losses: 0, seconds: 9 } }, rank: { solo: null, flex: null } };
+  writeDayRecord('a1', '2024-01-03', restored);
+  const { fill } = makeFill(fakeRiot(makeHistory(30)));
+  await drain(fill);
+  assert.deepEqual(readDailyRecords().records.a1['2024-01-03'], restored);
 });
 
 test('after midnight, the days since the fill began are rebuilt from match history, rank kept', async () => {
