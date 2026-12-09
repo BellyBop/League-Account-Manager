@@ -29,20 +29,32 @@ read your public match/rank data — everything else stays on your machine.
   running, and asks you to sign in when a newer Solo/Duo game means the countdown is out of date
   or when it has run out. Optionally, a desktop
   notification at 3 or fewer days (**⚙ Settings**), at most once a day per account
+- **Loot:** Orange and Mythic Essence, keys and key fragments, chests, champion and skin
+  shards and the current event's tokens, with how long ago they were read. Pick which ones
+  show in **⚙ Settings**
+- **Rank history** on each card: the last 30 days of LP gained or rank for Solo/Duo, Flex
+  or Ranked 5s
 - **Notes**, **custom tags** (e.g. "flex only", "fresh 30", "duo account"), **favorites**,
   drag-to-reorder, and a compact or wide layout
-- **Top mastery** across all your accounts, and a **roster** count by rank
-- **Rank history** on each card: the last 30 days of LP or rank for Solo/Duo or Flex
-- **Stats tab** (switch with **Accounts | Stats** at the top): LP over time, net LP per
-  day, win rate by weekday and a per-Account table for Solo/Duo and Flex; games, win
-  rate and playtime by Queue for everything else; over 7 days, 30 days, the Season or
-  Lifetime, for any mix of Accounts. Past games are filled in from match history in the
-  background. Rank can't be (Riot doesn't keep it), so rank lines start from the day
-  you installed this version
+- A **roster** count by rank
 
-BE/RP, collections, honor and penalties aren't in Riot's public API. They're read from the
+BE/RP, Loot, collections, Days Until Decay, honor and penalties aren't in Riot's public API. They're read from the
 League/Riot Client while that account is signed in on this PC, then kept on the card. A
 suspended account only needs to sign in to the Riot Client for its warning to show.
+
+### Stats
+Switch with **Accounts | Stats** at the top. Pick a Period (7 days, 30 days, the Season
+or Lifetime) and any mix of Accounts in the side panel, or just your **Only main** ones.
+- **Ranked** (Solo/Duo, Flex or Ranked 5s): LP over time, net LP per day, win rate by
+  weekday and a per-Account table
+- **Everything else:** games, win rate and playtime by Queue, for ARAM, Arena, normals
+  and the rest
+- **Top mastery** across all your accounts
+- Every Account keeps its own colour in the charts, however you sort or reorder them
+
+Past games are filled in from match history in the background, a little at a time, so
+Stats covers days the app wasn't open. Rank can't be filled in (Riot doesn't keep it), so
+rank lines start from the day you first ran a version with Stats (1.8.0).
 
 ### Game details
 Click any game in **Last 5 games** for the full scoreboard: both teams' champions, levels,
