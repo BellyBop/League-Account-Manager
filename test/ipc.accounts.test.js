@@ -178,6 +178,20 @@ describe('accounts IPC', () => {
       assert.deepEqual(invoke(ch.ACCOUNTS_GET).map((x) => [x.id, x.colorSlot]), [[added[2].id, 2], ['old1', 0]]);
     });
 
+    await t.test('undoing a delete after another Account took the colour slot: the newer one keeps it', () => {
+      addAccount({ riotId: 'A#1' });
+      const [a] = addAccount({ riotId: 'B#2' });
+      invoke(ch.ACCOUNTS_DELETE, a.id);
+      const withC = addAccount({ riotId: 'C#3' });
+      const c = withC.find((x) => x.riotId === 'C#3');
+      assert.equal(c.colorSlot, a.colorSlot, 'the freed slot was reused');
+      const after = invoke(ch.ACCOUNTS_RESTORE, { account: a }).accounts;
+      const slots = after.map((x) => x.colorSlot);
+      assert.equal(after.find((x) => x.id === c.id).colorSlot, a.colorSlot, 'C keeps its colour');
+      assert.equal(new Set(slots).size, slots.length, 'no two Accounts share a slot');
+      assert.deepEqual(invoke(ch.ACCOUNTS_GET).map((x) => x.colorSlot), slots, 'and it stays that way on load');
+    });
+
     await t.test('delete + restore at the original index', () => {
       addAccount({ riotId: 'A#1' });
       const list = addAccount({ riotId: 'B#2' });

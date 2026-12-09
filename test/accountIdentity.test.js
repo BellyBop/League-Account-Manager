@@ -235,7 +235,7 @@ describe('Account Identity (main process)', () => {
 
     assert.equal(result.ok, true);
     assert.deepEqual(readStored().map((a) => a.id), ['a', 'b']);
-    assert.deepEqual(readStored()[0], { id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr', lpLog, encryptedPassword: 'blob' });
+    assert.deepEqual(readStored()[0], { id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr', lpLog, encryptedPassword: 'blob', colorSlot: 0 });
   });
 
   test('undoing a delete is refused when an Account stored at the delete was replaced by a new one with the same key', () => {
@@ -264,7 +264,7 @@ describe('Account Identity (main process)', () => {
 
     assert.equal(result.ok, true);
     assert.deepEqual(result.accounts.map((a) => a.id).slice(0, 2), ['a', 'b']);
-    assert.deepEqual(readStored()[0], { id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr', lpLog, cache: { rank: 'GOLD' } });
+    assert.deepEqual(readStored()[0], { id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr', lpLog, cache: { rank: 'GOLD' }, colorSlot: 2 });
   });
 });
 

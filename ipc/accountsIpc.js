@@ -175,7 +175,12 @@ function registerAccountsIpc() {
       const addedSince = accounts.filter((a) => !stash.sharedKeyIds.has(a.id));
       const refusal = duplicateRefusal(addedSince, stash.account);
       if (refusal) return { ok: false, error: refusal };
-      accounts.splice(Math.min(stash.index, accounts.length), 0, stash.account);
+      // An Account added since the delete may hold the old colour slot: it
+      // keeps it (it's what's on screen), and the restored one takes a free one.
+      const restored = { ...stash.account };
+      if (accounts.some((a) => a.colorSlot === restored.colorSlot)) delete restored.colorSlot;
+      accounts.splice(Math.min(stash.index, accounts.length), 0, restored);
+      assignColorSlots(accounts);
       saveAccounts(accounts);
     }
     return { ok: true, accounts: accounts.map(accountForRenderer) };
