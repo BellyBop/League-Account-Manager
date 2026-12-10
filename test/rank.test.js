@@ -55,9 +55,10 @@ test('rankValue', async (t) => {
     assert.equal(rankValue({ tier: 'gold', rank: 'IV', lp: 0 }), null, 'tier match is case-sensitive (Riot sends upper-case)');
   });
 
-  await t.test('unknown division falls back to IV', () => {
-    assert.equal(rankValue({ tier: 'GOLD', rank: 'V', lp: 10 }), rankValue({ tier: 'GOLD', rank: 'IV', lp: 10 }));
-    assert.equal(rankValue({ tier: 'GOLD', rank: undefined, lp: 10 }), 1210);
+  await t.test('no known division below Master has no place on the scale (as on the Rank chart)', () => {
+    assert.equal(rankValue({ tier: 'GOLD', rank: 'V', lp: 10 }), null);
+    assert.equal(rankValue({ tier: 'GOLD', rank: undefined, lp: 10 }), null);
+    assert.equal(rankValue({ tier: 'MASTER', rank: undefined, lp: 10 }), 7 * 400 + 10, 'apex tiers have no division');
   });
 });
 

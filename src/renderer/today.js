@@ -8,6 +8,7 @@
 
 import { finiteOrNull } from './shared.js';
 import { dayNetLp } from './statsData.js';
+import { localDayKey } from './dailyData.js';
 
 // The ranked queues the "Today" badge has a tab for — keys match
 // TODAY_QUEUE_KEYS in lib/rank.js.
@@ -235,8 +236,7 @@ export function trayTodayText(account) {
 // --- Playtime today -------------------------------------------------------
 
 function localTodayKey() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return localDayKey();
 }
 
 function formatDuration(seconds) {
