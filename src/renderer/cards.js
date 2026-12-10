@@ -16,6 +16,7 @@ import {
 } from './shared.js';
 import { copyAccountPassword, deleteAccount, refreshOne, signInAccount } from './accountActions.js';
 import { render } from './accountList.js';
+import { moveAccount } from './accountListUpdates.js';
 import { openCollectionModal } from './collection.js';
 import { buildLootBlock } from './loot.js';
 import { buildDecayWarning } from './decay.js';
@@ -102,15 +103,11 @@ async function toggleFavorite(account) {
 }
 
 async function reorderAccounts(draggedId, targetId) {
-  const fromIdx = accounts.findIndex((a) => a.id === draggedId);
-  if (fromIdx === -1) return;
-  const [moved] = accounts.splice(fromIdx, 1);
-
-  const toIdx = accounts.findIndex((a) => a.id === targetId);
-  accounts.splice(toIdx === -1 ? fromIdx : toIdx, 0, moved);
+  const order = moveAccount(draggedId, targetId);
+  if (!order) return;
   render();
 
-  await window.api.reorderAccounts(accounts.map((a) => a.id));
+  await window.api.reorderAccounts(order);
 }
 
 export function buildCard(account) {

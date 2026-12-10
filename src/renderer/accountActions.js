@@ -12,6 +12,7 @@ import {
   signedInAccountStatus, entryActions,
 } from './shared.js';
 import { render } from './accountList.js';
+import { applyAccountRefresh } from './accountListUpdates.js';
 import { syncMastery } from './mastery.js';
 import { applyRefreshedRecord, applyFilledRecords } from './dailyData.js';
 
@@ -30,18 +31,12 @@ export async function refreshOne(id) {
   const result = await window.api.fetchAccountData(id);
   account._loading = false;
   if (result.ok) {
-    account.cache = result.data;
-    account.sessionLP = result.sessionLP;
-    account.goalProgress = result.goalProgress;
-    account.netLpToday = result.netLpToday;
-    account.playtimeToday = result.playtimeToday;
-    account.decayState = result.decayState || null;
+    applyAccountRefresh(id, result);
     applyRefreshedRecord(id, result.dailyRecord);
     applyFilledRecords(id, result.rankFilled);
     // The main process may have just learned a Ranked 5s queue ID — pick it
     // up now rather than at the next launch (labels/dimming in Last 5 games).
     if (Array.isArray(result.fivesQueueIds)) settings.fivesQueueIds = result.fivesQueueIds;
-    account._error = null;
     // A success is proof the key is live — this alone drops the banner (see
     // keyLooksMissing), so stale per-account "expired" errors elsewhere no
     // longer need clearing.
