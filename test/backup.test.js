@@ -21,6 +21,7 @@ describe('backup: local and cloud backup / restore', () => {
   const { electron, userDataDir } = installElectronStub();
   const store = require('../lib/store');
   const backup = require('../lib/backup');
+  const { mergeDuplicateAccounts } = require('../lib/accountRecords');
   const cloud = require('../lib/cloudBackup');
   const { encryptPassword, decryptPassword } = require('../lib/accountSecrets');
   const { decryptWithPassphrase, encryptWithPassphrase } = require('../lib/passphraseCrypto');
@@ -221,7 +222,7 @@ describe('backup: local and cloud backup / restore', () => {
     });
 
     await t.test('any field the base has empty is filled from another copy, not only a listed few', () => {
-      const [a] = backup.mergeDuplicateAccounts([
+      const [a] = mergeDuplicateAccounts([
         { id: 'base', accountType: 'Smurf', riotId: 'Faker#KR1', region: 'kr', tags: [], lpLog: [lp(1, 10, 100)], mainRole: '', pinnedNote: null },
         { id: 'donor', accountType: 'Smurf', riotId: 'faker # kr1', region: 'kr', tags: [], lpLog: [], mainRole: 'mid', pinnedNote: 'x', newField: { a: 1 } },
       ]);
