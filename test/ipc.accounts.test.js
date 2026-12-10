@@ -629,7 +629,6 @@ describe('accounts IPC: undo-delete, allow-lists, settings and backup import', (
 
     await t.test(
       'duplicate ids in a backup are de-duplicated',
-      { todo: 'BUG (Low): normalizeRestoredAccounts keeps duplicate ids; afterwards update/delete/refresh only ever touch the first copy and the renderer\'s per-id maps collide' },
       async () => {
         await importFile({ accounts: [{ id: 'same', riotId: 'A#1', region: 'oce' }, { id: 'same', riotId: 'B#2', region: 'oce' }] });
         const ids = store.getAccounts().map((a) => a.id);

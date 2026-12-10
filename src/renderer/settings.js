@@ -37,7 +37,7 @@ export function applyAppearance() {
 }
 
 function syncAppearancePickers() {
-  const current = settings.accentColor || 'gold';
+  const current = ACCENTS.some((a) => a.key === settings.accentColor) ? settings.accentColor : 'gold';
   for (const sw of el('accentSwatches').children) {
     const on = sw.dataset.accent === current;
     sw.setAttribute('aria-checked', String(on));

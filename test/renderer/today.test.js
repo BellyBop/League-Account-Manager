@@ -341,7 +341,6 @@ test('N42 re-check: net LP shown independently of the W/L date', async (t) => {
 
   await t.test(
     'Today strip: with stale W/L but captured LP it does not claim "No games today"',
-    { todo: 'BUG (Low, N46): todayBadge substitutes { wins: 0, losses: 0 } for a stale W/L (todayBadge in src/renderer/today.js), so an expired-key user who just captured +21 LP sees "No games today" next to "+21 LP". Pass null (formatWinLossToday renders a blank) when the W/L is stale' },
     () => {
       const body = R.todayBadge({ id: 's2', sessionLP: { date: yesterdayKey(), solo: { wins: 5, losses: 3 } }, netLpToday: lp(21) }).children[1];
       assert.match(body.innerHTML, /\+21 LP/);
@@ -353,20 +352,39 @@ test('N42 re-check: net LP shown independently of the W/L date', async (t) => {
 test('N42 re-check: the midnight net-LP reset', async (t) => {
   const timers = [];
   const fetched = [];
+  // What main's accounts:get returns: netLpToday recomputed from the date-filtered LP Log.
+  let mainAccounts = null;
+  let mainRejects = false;
   const R = loadRenderer({
     fetchAccountData: async (id) => { fetched.push(id); return { ok: true, data: { ign: 'A#1' }, sessionLP: { date: 'x' }, goalProgress: null, playtimeToday: null, netLpToday: { solo: { total: 7, gamesCounted: 1 } }, fivesQueueIds: [] }; },
+    getAccounts: () => (mainRejects ? Promise.reject(new Error('ACCOUNTS_UNREADABLE'))
+      : mainAccounts ? Promise.resolve(mainAccounts) : new Promise(() => {})),
   }, { setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; } });
   const lpOf = (id) => R.run(`JSON.stringify(accounts.find((a) => a.id === '${id}').netLpToday)`);
 
-  await t.test("yesterday's in-memory net LP is cleared at the timer on every account (no key)", () => {
+  await t.test("yesterday's in-memory net LP is replaced by main's value for the new day on every account (no key)", async () => {
     R.run(`settings = { apiKeySet: false, apiKeyFormatOk: false };
       accounts = [{ id: 'a', accountType: 'A', riotId: 'A#1', netLpToday: { solo: { total: 40, gamesCounted: 3 } } },
                   { id: 'b', accountType: 'B', riotId: 'B#1', netLpToday: { flex: { total: -8, gamesCounted: 1 } } }]`);
+    mainAccounts = [{ id: 'a', netLpToday: null }, { id: 'b', netLpToday: null }];
     R.scheduleMidnightRefresh();
     timers[timers.length - 1].fn();
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+    mainAccounts = null;
     assert.equal(lpOf('a'), 'null');
     assert.equal(lpOf('b'), 'null');
     assert.equal(R.trayTodayText(R.run('accounts[0]')), 'no ranked games yet');
+  });
+
+  await t.test("if main can't be asked, yesterday's net LP is still cleared, not shown as today's", async () => {
+    R.run(`settings = { apiKeySet: false, apiKeyFormatOk: false };
+      accounts = [{ id: 'a', accountType: 'A', riotId: 'A#1', netLpToday: { solo: { total: 40, gamesCounted: 3 } } }]`);
+    mainRejects = true;
+    R.scheduleMidnightRefresh();
+    timers[timers.length - 1].fn();
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+    mainRejects = false;
+    assert.equal(lpOf('a'), 'null');
   });
 
   await t.test("with a key, the midnight refreshAll puts main's recomputed value back", async () => {
@@ -381,7 +399,6 @@ test('N42 re-check: the midnight net-LP reset', async (t) => {
 
   await t.test(
     'a game captured shortly before a late-firing midnight timer keeps its LP on screen (no key)',
-    { todo: 'BUG (Low, N47): scheduleMidnightRefresh (src/renderer/refreshSchedule.js) nulls netLpToday unconditionally instead of reloading it. A capture between 00:00:00 and the timer (5 s normally; longer if the timer fires late after sleep/hibernate, unverified on Windows) has already reloaded accounts with today\'s LP, and the reset wipes it; with an expired key nothing restores it until the next capture. Reload via window.api.getAccounts() instead of nulling' },
     () => {
       R.run(`settings = { apiKeySet: false, apiKeyFormatOk: false };
         // as left by refreshSignedInAccount's getAccounts() after a capture at 00:00:03

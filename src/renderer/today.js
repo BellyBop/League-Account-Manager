@@ -66,8 +66,10 @@ export function todayBadge(account) {
     // refresh since midnight — e.g. an expired API key) reads as an empty
     // day. Net LP needs no API call: the main process rebuilds it for today
     // from the LP the League Client captured, so it's always shown.
-    const wl = todayDataIsCurrent(account) ? todayWinLossFor(account.sessionLP, key) : { wins: 0, losses: 0 };
     const net = todayNetLp(account, key);
+    // ...unless games were captured today: then W/L is unknown (blank), not 0-0.
+    const wl = todayDataIsCurrent(account) ? todayWinLossFor(account.sessionLP, key)
+      : net && net.gamesCounted ? null : { wins: 0, losses: 0 };
     // Accent follows the day's LP when any was tracked, else its W/L.
     const trend = net && net.gamesCounted ? net.total : wl ? wl.wins - wl.losses : 0;
     badge.classList.toggle('today-up', trend > 0);

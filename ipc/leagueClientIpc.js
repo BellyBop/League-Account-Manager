@@ -20,6 +20,7 @@ function sameInventory(a, b) {
     a.riotPoints === b.riotPoints &&
     a.championsOwned === b.championsOwned &&
     a.championsTotal === b.championsTotal &&
+    Boolean(a.skinsLoaded) === Boolean(b.skinsLoaded) &&
     (a.ownedSkins ? a.ownedSkins.length : 0) === (b.ownedSkins ? b.ownedSkins.length : 0)
   );
 }

@@ -223,7 +223,6 @@ describe('tray: created by main.js, menu and close-to-tray', () => {
 
     await t.test(
       'menu labels escape "&" so Windows does not turn it into a mnemonic',
-      { todo: 'BUG (Low): lib/tray.js buildMenu puts renderer text (account label, Riot ID) straight into a MenuItem label; on Windows "&" marks a mnemonic, so a label like "Duo & Flex" shows as "Duo  Flex" with an underlined F. Escape as "&&" (cleanLabel)' },
       async () => {
         await invoke(ch.TRAY_STATUS, { signedIn: 'A#1 (Duo & Flex)', today: null });
         assert.equal(menuItem('Signed in').label, 'Signed in: A#1 (Duo && Flex)');

@@ -104,7 +104,6 @@ test('tag editor (setupTagEditor / commitTagInput / renderModalTags)', async (t)
 
   await t.test(
     'pasting several comma-separated tags is not cut off by the input\'s maxlength',
-    { todo: 'BUG (Low): #fieldTagInput has maxlength="24" (index.html:141), the per-tag limit — but the field also accepts comma-separated lists ("pasting a, b, c" is supported in setupTagEditor), and the browser truncates a pasted list to 24 characters before the input event, silently dropping the later tags. Drop maxlength (normalizeTagList already caps each tag) or enforce it per segment' },
     () => {
       const html = fs.readFileSync(fromRoot('src/index.html'), 'utf8');
       const tag = /<input[^>]*id="fieldTagInput"[^>]*>/.exec(html)[0];

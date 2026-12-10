@@ -186,9 +186,17 @@ async function saveAccountModal() {
   // comes back as { ok: false, error } and the modal stays open.
   const fields = { accountType, riotId, region, email, loginUsername, notes, tags };
   let targetId = editingId;
-  const result = editingId
-    ? await window.api.updateAccount(editingId, fields)
-    : await window.api.addAccount(fields);
+  let result;
+  try {
+    result = editingId
+      ? await window.api.updateAccount(editingId, fields)
+      : await window.api.addAccount(fields);
+  } catch (e) {
+    // Main refuses to write when accounts.json can't be read (see
+    // getAccounts in lib/store.js); nothing was changed.
+    alert(friendlyError('ACCOUNTS_UNREADABLE'));
+    return;
+  }
   if (!result || !result.ok) {
     alert(friendlyError(result && result.error));
     return;

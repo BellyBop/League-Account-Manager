@@ -281,10 +281,11 @@ describe('backup: local and cloud backup / restore', () => {
       'restored LP entries are rebuilt field by field (untrusted input)',
       () => {
         const [a] = backup.normalizeRestoredAccounts([{ lastLpDelta: {
-          queue: '<b>', lpChange: '20', promoted: true, post: { tier: 'GOLD<', division: 'II' }, extra: 'x', capturedAt: 'now',
+          lpChange: '20', promoted: true, post: { tier: 'GOLD<', division: 'II' }, extra: 'x', capturedAt: 'now',
         } }]);
         const d = a.lastLpDelta;
-        assert.equal(d.queue, 'solo');
+        assert.equal(d.queue, 'solo', 'no queue: an entry from before Flex was captured');
+        assert.equal(backup.normalizeRestoredAccounts([{ lastLpDelta: { queue: '<b>', lpChange: 20 } }])[0].lastLpDelta, null, 'an unknown queue is dropped');
         assert.equal(d.lpChange, null);
         assert.equal(d.post, null);
         assert.equal(d.promoted, false, 'a promotion needs the rank it ended on');
@@ -617,19 +618,19 @@ describe('backup: restore hardening (LP log, goals, derived state, tags)', () =>
     });
 
     await t.test('promoted/demoted without a usable post rank is dropped to a plain entry', () => {
-      const e = sanitizeLpEntry({ promoted: true, demoted: true, lpChange: '<b>', capturedAt: 'yesterday', queue: '__proto__' });
+      const e = sanitizeLpEntry({ promoted: true, demoted: true, lpChange: '<b>', capturedAt: 'yesterday' });
       assert.equal(e.promoted, false);
       assert.equal(e.demoted, false);
       assert.equal(e.lpChange, null);
       assert.equal(e.capturedAt, 0);
       assert.equal(e.queue, 'solo');
+      assert.equal(sanitizeLpEntry({ queue: '__proto__', lpChange: 5 }), null, 'an unknown queue is dropped, not read as Solo');
       assert.equal(sanitizeLpEntry([1, 2]), null);
       assert.equal(sanitizeLpEntry('x'), null);
     });
 
     await t.test(
       'an entry with an unknown queue key stays excluded from every total after a restore',
-      { todo: 'BUG (Info): sanitizeLpEntry maps an unknown/future queue key to "solo", but computeNetLpToday ignores unknown queues — such an entry starts counting toward Solo/Duo after a round trip (cannot happen with today\'s LCU capture, which only records solo/flex/fives)' },
       (t) => {
         t.mock.timers.enable({ apis: ['Date'], now: NOW });
         const account = { lpLog: [{ queue: 'arena', lpChange: 40, capturedAt: NOW - HOUR }] };
