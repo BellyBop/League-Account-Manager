@@ -137,19 +137,17 @@ function todayWinLossFor(sessionLP, key) {
   return null;
 }
 
-// Today's net LP for one ranked queue. From the Daily Records when they hold
-// today's games (dayNetLp), so games the app didn't see count too, their LP
-// estimated; plus any game captured live since, as the LP Log runs ahead of
-// the records until the post-game refresh. Without either, the LP Log's
-// running total alone.
+// Today's net LP for one ranked queue, from the Daily Records (dayNetLp), so
+// games the app didn't see count too, their LP estimated. A Captured Game is
+// in its record as soon as it's captured (recordCapturedGame in
+// lib/dailyRecords.js). Without today's records (not loaded yet), the LP
+// Log's running total alone.
 function todayNetLp(account, key) {
   const captured = lpLogNetLp(account.netLpToday, key);
   const day = dayNetLp(account.id, key, localTodayKey());
   if (!day.games && !day.total) return captured;
-  const cap = captured || { total: 0, gamesCounted: 0, promotions: 0, demotions: 0, remakes: 0 };
-  const newer = Math.max(0, (finiteOrNull(cap.gamesCounted) || 0) - day.captured.games);
-  const newerLp = newer ? (finiteOrNull(cap.total) || 0) - day.captured.lp : 0;
-  return { ...cap, total: day.total + newerLp, gamesCounted: Math.max(day.games + newer, 1), estimated: day.estimated };
+  const cap = captured || { promotions: 0, demotions: 0, remakes: 0 };
+  return { ...cap, total: day.total, gamesCounted: Math.max(day.games, 1), estimated: day.estimated };
 }
 
 // Today's net LP for one ranked queue from the LP Log alone (netLpToday),

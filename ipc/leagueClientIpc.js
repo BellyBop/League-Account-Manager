@@ -3,8 +3,9 @@
 const { ipcMain } = require('electron');
 const channels = require('../ipcChannels');
 const { getCurrentSummoner } = require('../lib/leagueClient');
-const { getAccounts, saveAccounts } = require('../lib/store');
-const { recordLpDelta } = require('../lib/lpLog');
+const { getAccounts, saveAccounts, getSettings } = require('../lib/store');
+const { recordCapturedGame } = require('../lib/dailyRecords');
+const { loadMatchCache } = require('../lib/matchCache');
 const { sameLoot } = require('../lib/loot');
 const { decayToStore, decayState } = require('../lib/decay');
 const { signedInLookup, findSignedInAccount } = require('../lib/accountIdentity');
@@ -183,6 +184,7 @@ function registerLeagueClientIpc() {
     // (riot:fetch) may have rewritten accounts.json since we read it above, and
     // a blind save of our stale copy would clobber its fresh `cache`.
     const lpDelta = summoner.lpDelta && matched ? summoner.lpDelta : null;
+    let capturedDays = null;
     if (matched && (lpDelta || lootChanged || newDecay || (inventory && !sameInventory(matched.inventory, inventory)))) {
       const fresh = getAccounts();
       const target = fresh.find((a) => a.id === matched.id);
@@ -190,7 +192,15 @@ function registerLeagueClientIpc() {
         if (inventory) target.inventory = inventory;
         if (lootChanged) target.loot = freshLoot;
         if (newDecay) target.decay = newDecay;
-        if (lpDelta) recordLpDelta(target, lpDelta);
+        if (lpDelta) {
+          try {
+            capturedDays = recordCapturedGame(target, lpDelta, loadMatchCache(), getSettings().fivesQueueIds || []);
+          } catch (e) {
+            // The LP Log entry is in; the next refresh folds it into the
+            // Daily Record instead.
+            console.warn('[dailyRecords] capture fold failed:', e && e.message);
+          }
+        }
         saveAccounts(fresh);
       }
     }
@@ -211,6 +221,9 @@ function registerLeagueClientIpc() {
       standingAccountId: standingInfo ? standingInfo.accountId : null,
       gameJustEnded: summoner.gameJustEnded,
       lpDelta: summoner.lpDelta,
+      // The Daily Record days the capture changed ({ [dayKey]: record }), for
+      // the matched Account.
+      dailyRecordDays: capturedDays,
       phase: typeof summoner.phase === 'string' ? summoner.phase : null,
     };
   });

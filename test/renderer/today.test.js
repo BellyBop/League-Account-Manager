@@ -97,9 +97,11 @@ test("today's net LP counts games the app didn't see, from the Daily Records", a
     assert.match(net({ id: 'a1', netLpToday: noCaptures }), /~\+50 LP/);
   });
 
-  await t.test('a game captured since the records were saved is added on top', () => {
+  await t.test('a game captured after the refresh arrives with its record day and counts once', () => {
+    // As the League Client poll hands it over (recordCapturedGame in lib/dailyRecords.js).
+    R.applyFilledRecords('a1', { [today]: { queues: {}, rank: { solo: g4(70) }, rankAt: at(today, 5), rankedGames: [missed(1, true), missed(2, true)], gameRanks: [captured(6, 88, 18)] } });
     const live = { solo: { total: 18, gamesCounted: 1, promotions: 0, demotions: 0, remakes: 0 } };
-    assert.match(net({ id: 'a1', netLpToday: live }), /~\+68 LP/);
+    assert.match(net({ id: 'a1', netLpToday: live }), /~\+68 LP/, '+50 estimated, then +18 captured, not +18 twice');
   });
 
   await t.test('every game captured: exact, no ~', () => {

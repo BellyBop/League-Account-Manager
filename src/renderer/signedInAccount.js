@@ -18,6 +18,7 @@ import { sameDecayState } from './decay.js';
 import { updateLivePanel } from './liveGame.js';
 import { schedulePostGameRefresh } from './refreshSchedule.js';
 import { trayTodayText } from './today.js';
+import { applyFilledRecords } from './dailyData.js';
 
 const SIGNED_IN_ACCOUNT_POLL_MS = 15000;
 
@@ -119,6 +120,9 @@ async function runSignedInAccountRefresh(forceInventory) {
   if (signedInAccountStatus.lpDelta) {
     flashSignedInAccountNote(formatLpDeltaFlash(signedInAccountStatus.lpDelta));
     if (signedInAccountStatus.matchedAccountId) {
+      // The capture is already in its Daily Record (recordCapturedGame in
+      // lib/dailyRecords.js): take the changed days with it.
+      applyFilledRecords(signedInAccountStatus.matchedAccountId, signedInAccountStatus.dailyRecordDays);
       setAccounts(await window.api.getAccounts());
       render();
     }
