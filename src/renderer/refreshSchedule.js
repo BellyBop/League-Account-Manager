@@ -24,17 +24,24 @@ export function schedulePostGameRefresh(accountId) {
   }, POST_GAME_REFRESH_DELAY_MS);
 }
 
-// Decay counts down by local day. Its state is worked out in the main process,
-// so take a fresh copy for every card: a refresh can't run with a bad key.
-async function refreshDecayStates() {
+// Decay counts down by local day, and today's net LP restarts at midnight.
+// Both are worked out in the main process (net LP from the date-filtered LP
+// Log, so a game captured just after midnight is kept), so take a fresh copy
+// for every card: a refresh can't run with a bad key.
+async function refreshDayStates() {
   let fresh;
   try {
     fresh = await window.api.getAccounts();
   } catch (e) {
     return; // keep today's states; the next refresh or poll brings new ones
   }
-  const byId = new Map(fresh.map((a) => [a.id, a.decayState || null]));
-  for (const account of accounts) if (byId.has(account.id)) account.decayState = byId.get(account.id);
+  const byId = new Map(fresh.map((a) => [a.id, a]));
+  for (const account of accounts) {
+    const f = byId.get(account.id);
+    if (!f) continue;
+    account.decayState = f.decayState || null;
+    account.netLpToday = f.netLpToday || null;
+  }
   render();
 }
 
@@ -46,12 +53,9 @@ export function scheduleMidnightRefresh() {
   const now = new Date();
   const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5);
   setTimeout(() => {
-    // Seconds into a new day nothing can have been captured yet, so each
-    // card's net LP starts from zero (the next LP capture or refresh brings
-    // the main process's recomputed value). W/L is hidden by its date.
-    for (const account of accounts) account.netLpToday = null;
+    // W/L is hidden by its date; net LP is reloaded for the new day.
     render();
-    refreshDecayStates();
+    refreshDayStates();
     if (!keyFormatInvalid()) refreshAll();
     scheduleMidnightRefresh();
   }, next - now);

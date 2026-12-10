@@ -93,7 +93,12 @@ export async function setGameView(view) {
     if (!gameView.timelinePromise) {
       gameView.timelinePromise = window.api.getMatchTimeline(gameView.account.id, gameView.game.matchId);
     }
-    const result = await gameView.timelinePromise;
+    let result;
+    try {
+      result = await gameView.timelinePromise;
+    } catch (e) {
+      result = { ok: false }; // normally resolves { ok: false }; treat a rejection the same
+    }
     if (request !== gameModalRequest || !gameView) return;
     gameView.timelinePromise = null;
     if (result && result.ok) gameView.timeline = result.timeline;
@@ -137,8 +142,14 @@ function svg(tag, attrs = {}, text) {
   return n;
 }
 
+// A finite number, or 0 (NaN, null, strings and ±Infinity all draw as 0).
+function chartNumber(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
 function signedK(v) {
-  const n = Number(v) || 0;
+  const n = chartNumber(v);
   const abs = Math.abs(n);
   const text = abs >= 1000 ? `${(abs / 1000).toFixed(1)}k` : String(Math.round(abs));
   return n > 0 ? `+${text}` : n < 0 ? `−${text}` : '0';
@@ -153,7 +164,7 @@ function niceMax(v) {
 function renderLeadChart(timeline, metric) {
   const wrap = node('div', 'lead-chart');
   const points = (Array.isArray(timeline.points) ? timeline.points : [])
-    .map((p) => ({ minute: Number(p.minute) || 0, value: Number(p[metric]) || 0 }));
+    .map((p) => ({ minute: chartNumber(p.minute), value: chartNumber(p[metric]) }));
   const label = metric === 'xp' ? 'XP' : 'gold';
   if (points.length < 2) {
     wrap.appendChild(node('div', 'game-loading', 'This game is too short for a graph.'));
@@ -317,6 +328,23 @@ function renderLeadChart(timeline, metric) {
     table.appendChild(tr);
   }
   details.appendChild(table);
+  // The markers only name their objective on hover, so list them here too.
+  if (objectives.length) {
+    const objTable = node('table', 'lead-objectives');
+    const objHead = node('tr');
+    objHead.append(node('th', null, 'Time'), node('th', null, 'Objective'), node('th', null, 'Taken by'));
+    objTable.appendChild(objHead);
+    for (const o of objectives) {
+      const tr = node('tr');
+      tr.append(
+        node('td', null, formatClock(chartNumber(o.minute) * 60)),
+        node('td', null, String(o.kind || '')),
+        node('td', null, o.ally ? 'Your team' : 'Enemy team')
+      );
+      objTable.appendChild(tr);
+    }
+    details.appendChild(objTable);
+  }
   wrap.appendChild(details);
   return wrap;
 }
@@ -333,6 +361,11 @@ function runeStack(keystone, secondaryTree) {
   return box;
 }
 
+const ordinal = (n) => {
+  const s = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th';
+  return `${n}${s}`;
+};
+
 function renderGameDetails(match) {
   const body = el('gameModalBody');
   body.innerHTML = '';
@@ -341,19 +374,25 @@ function renderGameDetails(match) {
   const minutes = Math.max(1, (Number(match.durationSec) || 0) / 60);
   const me = players.find((p) => p.isMe);
   // The account's own team first.
+  // Arena teams are subteams (pairs), ranked by placement; see summarizeMatch.
+  const inTeam = (p, team) => (team.subteamId != null ? p.subteamId === team.subteamId : p.teamId === team.teamId);
+  const order = (t) => (t.subteamId != null ? t.placement || 99 : t.teamId);
   const teams = [...(Array.isArray(match.teams) ? match.teams : [])]
-    .sort((a, b) => (me && a.teamId === me.teamId ? -1 : me && b.teamId === me.teamId ? 1 : a.teamId - b.teamId));
+    .sort((a, b) => (me && inTeam(me, a) ? -1 : me && inTeam(me, b) ? 1 : order(a) - order(b)));
 
   for (const team of teams) {
     const section = node('section', 'game-team');
-    const remake = players.some((p) => p.teamId === team.teamId && p.remake);
+    const remake = players.some((p) => inTeam(p, team) && p.remake);
     const head = node('div', `game-team-head ${remake ? '' : team.win ? 'win' : 'loss'}`);
-    head.appendChild(node('span', 'game-team-result', `${remake ? 'Remake' : team.win ? 'Victory' : 'Defeat'} · ${team.teamId === 100 ? 'Blue' : 'Red'} side`));
+    const where = team.subteamId != null ? (team.placement ? `${ordinal(team.placement)} place` : 'Arena') : `${team.teamId === 100 ? 'Blue' : 'Red'} side`;
+    head.appendChild(node('span', 'game-team-result', `${remake ? 'Remake' : team.win ? 'Victory' : 'Defeat'} · ${where}`));
     head.appendChild(node('span', null, `${team.kills} kills`));
     head.appendChild(node('span', null, `${formatThousands(team.gold)} gold`));
-    head.appendChild(node('span', null, `Towers ${team.towers}`));
-    head.appendChild(node('span', null, `Dragons ${team.dragons}`));
-    head.appendChild(node('span', null, `Barons ${team.barons}`));
+    if (team.subteamId == null) {
+      head.appendChild(node('span', null, `Towers ${team.towers}`));
+      head.appendChild(node('span', null, `Dragons ${team.dragons}`));
+      head.appendChild(node('span', null, `Barons ${team.barons}`));
+    }
     section.appendChild(head);
 
     const cols = node('div', 'game-cols');
@@ -361,7 +400,7 @@ function renderGameDetails(match) {
     cols.setAttribute('aria-hidden', 'true');
     section.appendChild(cols);
 
-    for (const p of players.filter((x) => x.teamId === team.teamId)) {
+    for (const p of players.filter((x) => inTeam(x, team))) {
       const row = node('div', `game-row${p.isMe ? ' me' : ''}`);
 
       const champ = node('div', 'game-champ');

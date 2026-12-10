@@ -79,7 +79,6 @@ test('N10: init() with an unreadable account list', async (t) => {
 
   await t.test(
     'adding an account while the list is unreadable tells the user it failed',
-    { todo: 'BUG (Low): saveAccountModal has no try/catch — window.api.addAccount rejects (ACCOUNTS_UNREADABLE), the promise rejection is unhandled, the modal just stays open with no message. Nothing is overwritten (main refuses), so it is UX only' },
     async () => {
       R.byId('fieldRiotId').value = 'New#1';
       R.byId('fieldAccountType').value = 'Smurf';

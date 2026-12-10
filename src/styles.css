@@ -1071,6 +1071,7 @@ button.tag-chip[aria-pressed="true"] {
 .lead-table table { margin-top: 6px; border-collapse: collapse; font-size: 12px; }
 .lead-table th, .lead-table td { padding: 2px 12px 2px 0; text-align: right; color: var(--text); }
 .lead-table th { color: var(--text-dim); font-weight: 400; }
+.lead-objectives th:not(:first-child), .lead-objectives td:not(:first-child) { text-align: left; }
 
 /* ---------- Live game panel (under the active account) ---------- */
 .live-panel {
