@@ -194,7 +194,7 @@ async function saveAccountModal() {
   } catch (e) {
     // Main refuses to write when accounts.json can't be read (see
     // getAccounts in lib/store.js); nothing was changed.
-    alert("Couldn't save: your account list couldn't be opened. Close any program holding the file and restart the app. Nothing was changed.");
+    alert(friendlyError('ACCOUNTS_UNREADABLE'));
     return;
   }
   if (!result || !result.ok) {

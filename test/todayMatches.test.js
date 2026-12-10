@@ -627,6 +627,24 @@ describe('today matches: catch-up edge cases', () => {
     }
   );
 
+  test('a second cap hit before reaching the first gap does not lose that gap', async (t) => {
+    setup(t);
+    const acc = account();
+    pageImpl = history([yesterday()]);
+    await ensureTodayMatches(acc, data([yesterday()]), 'k', {}, []);
+    const early = Array.from({ length: 30 }, (_, i) => match({ hoursAgo: 4 + (i + 1) / 10 }));
+    let all = [...early, yesterday()];
+    pageImpl = history(all);
+    await ensureTodayMatches(acc, data(all.slice(0, 5)), 'k', {}, []);
+    assert.equal(soloCount(acc.todayMatches), 25, 'first cap: 5 of the early games left');
+    // 25 more games before the next refresh: it hits the cap among them.
+    const late = Array.from({ length: 25 }, (_, i) => match({ hoursAgo: (i + 1) / 10 }));
+    all = [...late, ...early, yesterday()];
+    pageImpl = history(all);
+    for (let i = 0; i < 3; i++) await ensureTodayMatches(acc, data(all.slice(0, 5)), 'k', {}, []);
+    assert.equal(soloCount(acc.todayMatches), 55, 'every game of the day is counted in the end');
+  });
+
   test('a store whose fivesKey matches but seen is missing/not an array does not crash', async (t) => {
     setup(t);
     const acc = account({ todayMatches: { v: 5, date: '2026-03-05', fivesKey: '', matches: [], complete: true } });

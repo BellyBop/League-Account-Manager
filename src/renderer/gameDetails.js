@@ -375,8 +375,9 @@ function renderGameDetails(match) {
   const me = players.find((p) => p.isMe);
   // The account's own team first.
   // Arena teams are subteams (pairs), ranked by placement; see summarizeMatch.
-  const inTeam = (p, team) => (team.subteamId != null ? p.subteamId === team.subteamId : p.teamId === team.teamId);
-  const order = (t) => (t.subteamId != null ? t.placement || 99 : t.teamId);
+  const isArenaTeam = (t) => t.subteamId != null;
+  const inTeam = (p, team) => (isArenaTeam(team) ? p.subteamId === team.subteamId : p.teamId === team.teamId);
+  const order = (t) => (isArenaTeam(t) ? t.placement || 99 : t.teamId);
   const teams = [...(Array.isArray(match.teams) ? match.teams : [])]
     .sort((a, b) => (me && inTeam(me, a) ? -1 : me && inTeam(me, b) ? 1 : order(a) - order(b)));
 
@@ -384,11 +385,11 @@ function renderGameDetails(match) {
     const section = node('section', 'game-team');
     const remake = players.some((p) => inTeam(p, team) && p.remake);
     const head = node('div', `game-team-head ${remake ? '' : team.win ? 'win' : 'loss'}`);
-    const where = team.subteamId != null ? (team.placement ? `${ordinal(team.placement)} place` : 'Arena') : `${team.teamId === 100 ? 'Blue' : 'Red'} side`;
-    head.appendChild(node('span', 'game-team-result', `${remake ? 'Remake' : team.win ? 'Victory' : 'Defeat'} · ${where}`));
+    const sideOrPlacement = isArenaTeam(team) ? (team.placement ? `${ordinal(team.placement)} place` : 'Arena') : `${team.teamId === 100 ? 'Blue' : 'Red'} side`;
+    head.appendChild(node('span', 'game-team-result', `${remake ? 'Remake' : team.win ? 'Victory' : 'Defeat'} · ${sideOrPlacement}`));
     head.appendChild(node('span', null, `${team.kills} kills`));
     head.appendChild(node('span', null, `${formatThousands(team.gold)} gold`));
-    if (team.subteamId == null) {
+    if (!isArenaTeam(team)) {
       head.appendChild(node('span', null, `Towers ${team.towers}`));
       head.appendChild(node('span', null, `Dragons ${team.dragons}`));
       head.appendChild(node('span', null, `Barons ${team.barons}`));

@@ -33,7 +33,11 @@ async function refreshDayStates() {
   try {
     fresh = await window.api.getAccounts();
   } catch (e) {
-    return; // keep today's states; the next refresh or poll brings new ones
+    // Keep the Decay states; the next refresh or poll brings new ones. Net
+    // LP is yesterday's, though: clear it rather than show it as today's.
+    for (const account of accounts) account.netLpToday = null;
+    render();
+    return;
   }
   const byId = new Map(fresh.map((a) => [a.id, a]));
   for (const account of accounts) {

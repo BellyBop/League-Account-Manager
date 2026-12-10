@@ -354,9 +354,11 @@ test('N42 re-check: the midnight net-LP reset', async (t) => {
   const fetched = [];
   // What main's accounts:get returns: netLpToday recomputed from the date-filtered LP Log.
   let mainAccounts = null;
+  let mainRejects = false;
   const R = loadRenderer({
     fetchAccountData: async (id) => { fetched.push(id); return { ok: true, data: { ign: 'A#1' }, sessionLP: { date: 'x' }, goalProgress: null, playtimeToday: null, netLpToday: { solo: { total: 7, gamesCounted: 1 } }, fivesQueueIds: [] }; },
-    getAccounts: () => (mainAccounts ? Promise.resolve(mainAccounts) : new Promise(() => {})),
+    getAccounts: () => (mainRejects ? Promise.reject(new Error('ACCOUNTS_UNREADABLE'))
+      : mainAccounts ? Promise.resolve(mainAccounts) : new Promise(() => {})),
   }, { setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; } });
   const lpOf = (id) => R.run(`JSON.stringify(accounts.find((a) => a.id === '${id}').netLpToday)`);
 
@@ -372,6 +374,17 @@ test('N42 re-check: the midnight net-LP reset', async (t) => {
     assert.equal(lpOf('a'), 'null');
     assert.equal(lpOf('b'), 'null');
     assert.equal(R.trayTodayText(R.run('accounts[0]')), 'no ranked games yet');
+  });
+
+  await t.test("if main can't be asked, yesterday's net LP is still cleared, not shown as today's", async () => {
+    R.run(`settings = { apiKeySet: false, apiKeyFormatOk: false };
+      accounts = [{ id: 'a', accountType: 'A', riotId: 'A#1', netLpToday: { solo: { total: 40, gamesCounted: 3 } } }]`);
+    mainRejects = true;
+    R.scheduleMidnightRefresh();
+    timers[timers.length - 1].fn();
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+    mainRejects = false;
+    assert.equal(lpOf('a'), 'null');
   });
 
   await t.test("with a key, the midnight refreshAll puts main's recomputed value back", async () => {

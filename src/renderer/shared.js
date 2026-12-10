@@ -120,6 +120,8 @@ export function friendlyError(code) {
       return 'Rate limited by Riot. Wait a moment and refresh again.';
     case 'TIMEOUT':
       return 'Riot took too long to respond. Refresh again in a moment.';
+    case 'ACCOUNTS_UNREADABLE':
+      return "Couldn't save: your account list couldn't be opened. Close any program holding the file and restart the app. Nothing was changed.";
     default:
       // A malformed cached puuid causes this (Riot 400s "Exception decrypting
       // <puuid>" on every by-puuid call) — the app already re-resolves and
