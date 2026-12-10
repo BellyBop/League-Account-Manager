@@ -746,7 +746,6 @@ describe('riot-data IPC: dated sessionLP and leagueClient:status edge cases', ()
 
     await t.test(
       'an inventory stored before skinsLoaded existed picks the flag up on the next full read, even if nothing else changed',
-      { todo: 'BUG (Low, N44): sameInventory (ipc/leagueClientIpc.js:13-22) ignores skinsLoaded, so an account whose inventory was stored before this release that owns 0 skins keeps no skinsLoaded flag until its BE/RP/champion count changes, and Find treats its skins as unknown (safe direction: no wrong "not on")' },
       async (t) => {
         reset(t);
         const legacy = { blueEssence: 1, riotPoints: 0, championsOwned: 1, championsTotal: 3, ownedChampionIds: [1], ownedSkins: [], fetchedAt: NOW - HOUR };

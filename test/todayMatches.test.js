@@ -130,19 +130,15 @@ describe('today matches', () => {
       assert.equal(store.matches.length, 15, 'the previously missing game is counted, nothing double-counted');
     });
 
-    await t.test('stops at the 20-game cap and marks the day complete', async (t) => {
+    await t.test('stops at the 20-game cap for this refresh, leaving the day to carry on from there', async (t) => {
       setup(t);
       const recent = [1, 2, 3, 4, 5].map((h) => match({ hoursAgo: h / 10 }));
       pageImpl = async ({ count }) => page(Array.from({ length: count }, () => match({ hoursAgo: 1 })));
       const store = await ensureTodayMatches(account(), data(recent), 'k', {}, []);
       assert.deepEqual(pageCalls.map((c) => [c.start, c.count]), [[5, 10], [15, 10]]);
-      assert.equal(store.complete, true);
+      assert.equal(store.complete, false, 'more of today may lie past the cap');
       assert.equal(store.matches.length, 25);
-
-      // Complete means the next refresh doesn't page again.
-      pageCalls.length = 0;
-      await ensureTodayMatches(account({ todayMatches: store }), data(recent), 'k', {}, []);
-      assert.equal(pageCalls.length, 0);
+      assert.equal(store.resumeFrom, store.matches[24].matchId, 'the next refresh carries on from the oldest game scanned');
     });
 
     await t.test('an empty page (requestedCount 0) means end of history: complete', async (t) => {
@@ -491,7 +487,7 @@ describe('today matches: catch-up edge cases', () => {
   function history(list, { failDetails = new Set() } = {}) {
     return async ({ start, count }) => {
       const slice = list.slice(start, start + count);
-      return page(slice.filter((m) => !failDetails.has(m.matchId)), slice.length);
+      return { ...page(slice.filter((m) => !failDetails.has(m.matchId)), slice.length), matchIds: slice.map((m) => m.matchId) };
     };
   }
 
@@ -616,7 +612,6 @@ describe('today matches: catch-up edge cases', () => {
 
   test(
     'a catch-up gap larger than the 20-match cap is never filled in later',
-    { todo: 'BUG (Low): hitting MAX_EXTRA_TODAY_MATCHES commits `seen` and complete=true, so games between the cap and the earlier-seen games are skipped for the rest of the day' },
     async (t) => {
       setup(t);
       const acc = account();
@@ -691,7 +686,7 @@ describe('today matches: partly loaded pages', () => {
       call += 1;
       const failing = typeof fail === 'function' ? fail(call) : (fail || new Set());
       const slice = list.slice(start, start + count);
-      return { matches: slice.filter((m) => !failing.has(m.matchId)), requestedCount: slice.length };
+      return { matches: slice.filter((m) => !failing.has(m.matchId)), requestedCount: slice.length, matchIds: slice.map((m) => m.matchId) };
     };
   }
 
@@ -738,24 +733,27 @@ describe('today matches: partly loaded pages', () => {
     assert.equal(acc.todayMatches.complete, true);
   });
 
-  test('N3: a match whose detail never loads costs at most one page per refresh (bounded)', async (t) => {
+  test('N3: a match whose detail never loads costs one page per refresh, then is given up on', async (t) => {
     setup(t);
     const acc = account();
     const day = Array.from({ length: 9 }, (_, i) => match({ hoursAgo: (i + 1) / 4 }));
     const all = [...day, yesterday()];
     pageImpl = history(all, new Set([day[6].matchId]));
+    const calls = [];
+    const complete = [];
     for (let i = 0; i < 5; i++) {
       pageCalls.length = 0;
       await ensureTodayMatches(acc, data(all.slice(0, 5)), 'k', {}, []);
-      assert.equal(pageCalls.length, 1, `refresh ${i + 1}: one page`);
-      assert.equal(acc.todayMatches.complete, false);
+      calls.push(pageCalls.length);
+      complete.push(acc.todayMatches.complete);
     }
+    assert.deepEqual(calls, [1, 1, 1, 0, 0], 'retried on three refreshes, then free');
+    assert.deepEqual(complete, [false, false, true, true, true]);
     assert.equal(solo(acc.todayMatches).wins, 8, 'every loadable game counted, none twice');
   });
 
   test(
     'N3: a match whose detail never loads does not hide the rest of today\'s games behind it',
-    { todo: 'BUG (Medium): a permanently failing detail (match-v5 404/500 for one match, or a match where the puuid is not among participants — getMatchDetails `if (!me) continue`) makes every refresh stop at that page, so today\'s games on later pages are never counted all day (before N3 they were). Suggest: let fetchMatchPage report the failed ids; retry each a bounded number of times (or for a few refreshes), then treat it as unknown and keep paging' },
     async (t) => {
       setup(t);
       const acc = account();
@@ -769,7 +767,6 @@ describe('today matches: partly loaded pages', () => {
 
   test(
     'N3: a failed detail for a game older than today (past the boundary) does not keep the day incomplete',
-    { todo: 'BUG (Low): when the boundary page reaches yesterday, a failed detail for one of yesterday\'s games still trips `batch.length < requestedCount`, so complete stays false and every refresh re-pages (forever if that detail never loads). Needs the failed ids/positions from fetchMatchPage to tell whether the gap is before or after the boundary' },
     async (t) => {
       setup(t);
       const acc = account();

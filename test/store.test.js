@@ -221,7 +221,6 @@ describe('store: accounts.json recovery edge cases', () => {
 
   test(
     'a transient read error on a healthy accounts.json does not quarantine it or report damage',
-    { todo: 'BUG (Low): readAccountsFile maps any non-ENOENT read error (EBUSY/EPERM from AV or sync locks) to "corrupt"; a healthy file is renamed to accounts.corrupt-*.json and the user is told it was damaged' },
     () => {
       store.saveAccounts([{ id: 'a' }]);
       const realRead = fs.readFileSync;
@@ -257,7 +256,6 @@ describe('store: accounts.json recovery edge cases', () => {
 
   test(
     'a restore while only the .bak copy exists still takes an undo snapshot',
-    { todo: 'BUG (Low): snapshotBeforeRestore checks only accounts.json; when it is missing but getAccounts() is serving the .bak, a restore returns NOTHING_TO_PROTECT and saveAccounts() then overwrites the .bak with no undo point' },
     () => {
       store.saveAccounts([{ id: 'only-in-bak' }]);
       fs.rmSync(store.accountsPath());

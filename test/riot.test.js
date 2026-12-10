@@ -225,13 +225,14 @@ describe('Riot API', () => {
   });
 
   test('fetchMatchPage / match details', async (t) => {
-    await t.test('requestedCount counts IDs returned, even when a detail fetch fails', async () => {
+    await t.test('requestedCount and matchIds cover every ID returned, even when a detail fetch fails', async () => {
       routes = baseRoutes({
         matchIds: ['OC1_1', 'OC1_2', 'OC1_3'],
         matches: { OC1_1: matchBody('OC1_1'), OC1_2: new Error('429'), OC1_3: matchBody('OC1_3', { remake: true }) },
       });
       const page = await riot.fetchMatchPage({ apiKey: 'k', puuid: PUUID, region: 'oce', start: 5, count: 10, cache: {} });
       assert.equal(page.requestedCount, 3);
+      assert.deepEqual(page.matchIds, ['OC1_1', 'OC1_2', 'OC1_3'], 'in history order, so a caller can place the failed one');
       assert.deepEqual(page.matches.map((m) => m.matchId), ['OC1_1', 'OC1_3']);
       assert.equal(page.matches[1].remake, true);
       const idsReq = requests.find((r) => r.url.includes('/ids?'));
@@ -422,7 +423,6 @@ describe('Riot API: request hygiene and league-v4 fallback', () => {
 
   test(
     'Data Dragon requests also have a timeout (a hung CDN call would stall every refresh)',
-    { todo: 'BUG (Low): getDDragonVersion/getChampionCatalog call fetch() with no AbortSignal; fetchAccountData and leagueClient:status await getDDragonVersion, so a hung CDN request stalls refreshAll for undici’s ~300 s default (M5 only covered riotGet)' },
     async () => {
       routes = baseRoutes();
       // Bust the module's one-day version cache by asking for the catalog
@@ -785,7 +785,6 @@ describe('Riot API: live-game / game-details calls and match ID validation', () 
   });
 
   test('riot:matchDetails with a null / non-object payload returns an error instead of throwing',
-    { todo: 'BUG (Info): withMatchAccount destructures its argument; null rejects the invoke (unreachable through preload, which always sends an object), ipc/riotDataIpc.js:16' },
     async () => {
       for (const payload of [null, 'OC1_1', 5]) {
         const res = await invoke(ch.RIOT_MATCH_DETAILS, payload);

@@ -16,7 +16,8 @@ const { decayState } = require('../lib/decay');
 // Shared by the game-details handlers: the renderer only names the account
 // and the match; region and puuid come from the stored account, and the
 // match ID must look like one.
-async function withMatchAccount({ id, matchId } = {}, fetchIt) {
+async function withMatchAccount(payload, fetchIt) {
+  const { id, matchId } = payload && typeof payload === 'object' ? payload : {};
   if (typeof matchId !== 'string' || !/^[A-Z0-9]{2,6}_\d{1,20}$/.test(matchId)) return { ok: false, error: 'BAD_MATCH_ID' };
   const account = getAccounts().find((a) => a.id === id);
   if (!account || !account.cache || !account.cache.puuid) return { ok: false, error: 'NOT_FOUND' };
