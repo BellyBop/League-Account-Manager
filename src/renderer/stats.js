@@ -11,13 +11,14 @@
 
 import { el, accounts, settings, node } from './shared.js';
 import {
-  loadDailyRecords, fillProgress, setFillProgress, queueNames, localDayKey, dayDate, rankSeries, queueTotals, rankTrackedSince,
+  loadDailyRecords, fillProgress, setFillProgress, queueNames, localDayKey, dayDate, queueTotals, rankTrackedSince,
   historyStartsOn,
 } from './dailyData.js';
 import {
-  lineChart, chartWithLegend, netBars, sparkline, miniBars, rankPoints, lpGained, accountColor, rankText, shortDate,
+  lineChart, chartWithLegend, netBars, sparkline, miniBars, accountColor, rankText, shortDate,
 } from './charts.js';
-import { periodDays, onlyMainIds, statsQueues, queueMatcher, dailyNetLp } from './statsData.js';
+import { periodDays, onlyMainIds, statsQueues, queueMatcher } from './statsData.js';
+import { rankFigures } from './rankProgressionData.js';
 import { rankProgressionView, rankProgressionLines } from './rankProgression.js';
 
 const PERIODS = [
@@ -118,14 +119,13 @@ function accountFigures(account, days) {
   const secondsPerDay = days.map((d) => queueTotals(account.id, [d], matches, fives).seconds);
   const figures = { account, totals, secondsPerDay, color: accountColor(account.id) };
   if (LP_QUEUES.includes(statsState.queue)) {
-    const points = rankSeries(account.id, statsState.queue, days).map(rankPoints);
-    const known = points.filter((p) => p != null);
-    figures.points = points;
-    figures.gained = lpGained(points);
-    figures.lp = known.length ? known[known.length - 1] - known[0] : null;
-    figures.now = known.length ? known[known.length - 1] : null;
-    figures.peak = known.length ? Math.max(...known) : null;
-    figures.daily = dailyNetLp(points);
+    const rank = rankFigures(account.id, statsState.queue, days);
+    figures.points = rank.values;
+    figures.gained = rank.gained;
+    figures.lp = rank.lp;
+    figures.now = rank.now;
+    figures.peak = rank.peak;
+    figures.daily = rank.daily;
   }
   return figures;
 }

@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------
 
 import { finiteOrNull } from './shared.js';
-import { dayNetLp } from './statsData.js';
+import { dayNetLp } from './rankProgressionData.js';
 import { localDayKey } from './dailyData.js';
 
 // The ranked queues the "Today" badge has a tab for — keys match

@@ -10,9 +10,10 @@
 
 import { node } from './shared.js';
 import {
-  localDayKey, addDays, dayRange, recordsFor, rankSeries, queueTotals, rankTrackedSince,
+  localDayKey, addDays, dayRange, recordsFor, queueTotals, rankTrackedSince,
 } from './dailyData.js';
-import { lineChart, rankPoints, lpGained, accountColor, shortDate } from './charts.js';
+import { lineChart, accountColor, shortDate } from './charts.js';
+import { rankFigures } from './rankProgressionData.js';
 import { rankProgressionView } from './rankProgression.js';
 
 const HISTORY_DAYS = 30;
@@ -88,8 +89,7 @@ function historyBody(section, account) {
 
   const today = localDayKey();
   const days = dayRange(addDays(today, -(HISTORY_DAYS - 1)), today);
-  const points = rankSeries(account.id, choice.queue, days).map(rankPoints);
-  const gained = lpGained(points);
+  const { gained, lp: net } = rankFigures(account.id, choice.queue, days);
   if (choice.metric === 'rank') {
     wrap.appendChild(rankProgressionView({ account, queue: choice.queue, days, layout: 'below', width: 420, height: 210 }));
   } else {
@@ -102,7 +102,6 @@ function historyBody(section, account) {
   }
 
   const t = queueTotals(account.id, days, (key) => key === choice.queue);
-  const net = gained.filter((v) => v != null).pop();
   const parts = [`${t.games} game${t.games === 1 ? '' : 's'}`, `${t.wins}W ${t.losses}L`];
   if (net != null) parts.push(`${net > 0 ? '+' : ''}${net} LP`);
   wrap.appendChild(node('div', 'history-summary', parts.join(' · ')));

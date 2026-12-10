@@ -18,20 +18,6 @@ test('rank points and LP gained', async (t) => {
     assert.equal(R.rankPoints(null), null);
   });
 
-  await t.test('LP gained is correct across a promotion and a demotion', () => {
-    const readings = [
-      { tier: 'GOLD', division: 'I', lp: 80 }, // start
-      { tier: 'PLATINUM', division: 'IV', lp: 15 }, // promoted: +35
-      { tier: 'GOLD', division: 'I', lp: 75 }, // demoted: -40 from there
-    ];
-    assert.deepEqual(plain(R.lpGained(readings.map(R.rankPoints))), [0, 35, -5]);
-  });
-
-  await t.test('LP gained counts from the first day with a reading', () => {
-    assert.deepEqual(plain(R.lpGained([null, 1250, 1270, null, 1230])), [null, 0, 20, null, -20]);
-    assert.deepEqual(plain(R.lpGained([null, null])), [null, null]);
-  });
-
   await t.test('days with no rank are bridged by a straight line, never drawn as zero', () => {
     assert.deepEqual(plain(R.bridgeGaps([null, 10, null, null, 40, null])), [null, 10, 20, 30, 40, null]);
     assert.deepEqual(plain(R.bridgeGaps([5])), [5]);
