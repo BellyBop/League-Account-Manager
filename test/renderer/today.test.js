@@ -112,6 +112,14 @@ test("today's net LP counts games the app didn't see, from the Daily Records", a
     assert.doesNotMatch(text, /~/);
   });
 
+  await t.test('a capture the records missed (its fold failed) still counts, from the LP Log', () => {
+    seed({ ...yesterdayClose, [today]: { queues: {}, rank: { solo: g4(20) }, rankAt: at(today, 5), gameRanks: [captured(6, 38, 18), captured(7, 20, -18)] } });
+    const live = { solo: { total: 20, gamesCounted: 3, promotions: 0, demotions: 0, remakes: 0 } };
+    const result = R.run(`todayNetLp(${JSON.stringify({ id: 'a1', netLpToday: live })}, 'solo')`);
+    assert.equal(result.total, 20, 'two recorded games net 0, the third (+20) only in the LP Log');
+    assert.equal(result.gamesCounted, 3);
+  });
+
   await t.test('no records for today: the LP log alone, as before', () => {
     seed(yesterdayClose);
     assert.match(net({ id: 'a1', netLpToday: { solo: { total: 12, gamesCounted: 1 } } }), />\+12 LP</);
@@ -349,6 +357,21 @@ test('N42 re-check: net LP shown independently of the W/L date', async (t) => {
       assert.doesNotMatch(body.innerHTML, /No games today/);
     }
   );
+});
+
+test("at midnight nothing is redrawn with yesterday's net LP while main is still being asked", () => {
+  const timers = [];
+  const trays = [];
+  const R = loadRenderer({
+    getAccounts: () => new Promise(() => {}), // never answers
+    setTrayStatus: (s) => trays.push(s),
+  }, { setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; } });
+  R.run(`settings = { apiKeySet: false, apiKeyFormatOk: false };
+    accounts = [{ id: 'a', accountType: 'A', riotId: 'A#1', region: 'oce', netLpToday: { solo: { total: 45, gamesCounted: 3 } } }];
+    setSignedInAccountStatus({ signedIn: true, ign: 'A#1', matchedAccountId: 'a' })`);
+  R.scheduleMidnightRefresh();
+  timers[timers.length - 1].fn();
+  assert.deepEqual(trays.filter((s) => /45 LP/.test(s.today || '')), []);
 });
 
 test('N42 re-check: the midnight net-LP reset', async (t) => {

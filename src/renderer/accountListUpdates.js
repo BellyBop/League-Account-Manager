@@ -27,19 +27,29 @@ export function applyAccountRefresh(id, result) {
   return true;
 }
 
+// Same content, fetchedAt ignored: a newer read of the same values isn't
+// saved by main, so it isn't a change here either.
+function sameIgnoringFetchedAt(a, b) {
+  const strip = (v) => (v && typeof v === 'object' ? { ...v, fetchedAt: undefined } : v || null);
+  return JSON.stringify(strip(a)) === JSON.stringify(strip(b));
+}
+
 // What the main process already saved from a League Client reading
 // (lib/signedInReading.js), onto the in-memory copy. True when any card
-// changed.
+// changed. Main's changed flags compare against the stored Accounts; the
+// in-memory copy can be behind them (a poll saved before the first load
+// returned), so a copy that differs is updated too.
 export function applyLeagueClientReading(status) {
   if (!status) return false;
   let changed = false;
   const matched = findAccount(status.matchedAccountId);
   if (matched) {
-    if (status.inventory && status.inventoryChanged) {
+    if (status.inventory && (status.inventoryChanged || !sameIgnoringFetchedAt(matched.inventory, status.inventory))) {
       matched.inventory = status.inventory;
       changed = true;
     }
-    if (status.loot && status.lootChanged) {
+    // Every new Loot read is saved (its age shows on the card), so fetchedAt counts.
+    if (status.loot && (status.lootChanged || JSON.stringify(matched.loot || null) !== JSON.stringify(status.loot))) {
       matched.loot = status.loot;
       changed = true;
     }
@@ -50,7 +60,7 @@ export function applyLeagueClientReading(status) {
     }
   }
   const standingTarget = findAccount(status.standingAccountId);
-  if (standingTarget && status.standing && status.standingChanged) {
+  if (standingTarget && status.standing && (status.standingChanged || !sameIgnoringFetchedAt(standingTarget.standing, status.standing))) {
     standingTarget.standing = status.standing;
     changed = true;
   }

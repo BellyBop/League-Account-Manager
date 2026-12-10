@@ -46,6 +46,18 @@ test('LP gained starts on the first day with a rank; a day without one keeps the
   assert.deepEqual(plain(R.rankFigures('a1', 'flex', [today])), { values: [null], daily: [0], gained: [null], lp: null, now: null, peak: null });
 });
 
+test('an Account that played no games still has its rank: each day ends on its Saved Rank', () => {
+  const g2 = reading('GOLD', 'II', 50);
+  setRecords(Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((n) => [day(n), { queues: {}, rank: { solo: g2 }, rankAt: at(n, 12) }])));
+  const f = figures(7);
+  const v = points(g2);
+  assert.deepEqual(f.values, [v, v, v, v, v, v, v]);
+  assert.deepEqual(f.daily, [0, 0, 0, 0, 0, 0, 0]);
+  assert.equal(f.lp, 0);
+  assert.equal(f.now, v);
+  assert.equal(f.peak, v);
+});
+
 test('a game captured after the day\'s refresh counts, so the Stats figures equal the Today strip', () => {
   setRecords({
     [day(1)]: { queues: {}, rank: { solo: reading('GOLD', 'II', 30) }, rankAt: at(1, 20) },

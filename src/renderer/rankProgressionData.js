@@ -221,9 +221,14 @@ export function dayNetLp(accountId, queue, day) {
  */
 export function rankFigures(accountId, queue, days) {
   const points = days.length ? pointsWithLookback(accountId, queue, days) : [];
+  const records = recordsFor(accountId);
+  // A day with no point (no games, so its Saved Rank repeated and was left
+  // out) still ends on its Saved Rank.
   const values = days.map((day) => {
     const own = points.filter((p) => p.day === day);
-    return own.length ? own[own.length - 1].value : null;
+    if (own.length) return own[own.length - 1].value;
+    const saved = records[day] && records[day].rank && records[day].rank[queue];
+    return saved ? rankPoints(saved) : null;
   });
   const daily = days.map((day) => netLpOn(points, day).total);
   const first = values.findIndex((v) => v != null);
