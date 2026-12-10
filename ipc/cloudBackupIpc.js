@@ -4,8 +4,8 @@ const fs = require('fs');
 const { ipcMain, BrowserWindow, dialog, shell } = require('electron');
 const channels = require('../ipcChannels');
 const { getSettings, saveSettings } = require('../lib/store');
-const { restoreBackupFile, decryptCachedPassphrase } = require('../lib/backup');
-const { CLOUD_BACKUP_KIND, writeCloudBackupNow } = require('../lib/cloudBackup');
+const { restoreBackupFile } = require('../lib/backup');
+const { CLOUD_BACKUP_KIND, runCloudBackupNow } = require('../lib/cloudBackup');
 
 function registerCloudBackupIpc() {
   ipcMain.handle(channels.CLOUD_BACKUP_CHOOSE_FOLDER, async () => {
@@ -32,25 +32,8 @@ function registerCloudBackupIpc() {
     }
   });
 
-  ipcMain.handle(channels.CLOUD_BACKUP_RUN_NOW, () => {
-    const settings = getSettings();
-    if (!settings.cloudBackupFolder) return { ok: false, error: 'NO_FOLDER' };
-
-    let passphrase = null;
-    let passphraseUnavailable = false;
-    if (settings.cloudBackupIncludePasswords) {
-      passphrase = decryptCachedPassphrase();
-      if (!passphrase) passphraseUnavailable = true;
-    }
-
-    const result = writeCloudBackupNow(passphrase);
-    if (!result.ok) return result;
-    // Backup still succeeds without passwords if the local passphrase cache
-    // is gone (e.g. this is a fresh DPAPI/Windows profile) — the renderer
-    // uses this flag to nudge the user to re-enter it in Settings rather
-    // than silently shipping password-less backups forever.
-    return { ...result, passphraseUnavailable };
-  });
+  // passphraseUnavailable: see backupPassphrase in lib/backup.js.
+  ipcMain.handle(channels.CLOUD_BACKUP_RUN_NOW, () => runCloudBackupNow());
 
   // Cloud backups live in a user-chosen folder rather than a fixed one, so
   // the file picker starts there instead of the renderer having to know the
