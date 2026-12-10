@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------------
 // The rank progression chart: one Account's rank in one ranked Queue, game
-// by game (rankProgressionPoints in statsData.js), on tier bands with a
+// by game (rankProgressionPoints in rankProgressionData.js), on tier bands with a
 // division scale, the line drawn in each tier's colour with a dot per game,
 // and patch changes marked. Pointing at a game (or moving with the arrow
 // keys) shows its Game Panel: result, champion and lane opponent, LP change,
@@ -11,8 +11,8 @@
 //
 // Missed Games are drawn too, dashed: ranked games in match history that
 // the LP Log missed. Riot gives their result but no LP, so their rank is
-// estimated between the known ranks around them (estimateMissedGames in
-// statsData.js), and the panel says so.
+// estimated between the known ranks around them (rankProgressionData.js),
+// and the panel says so.
 //
 // Several Accounts share one chart, a line each, also game by game
 // (rankProgressionLines).
@@ -25,7 +25,7 @@
 // ---------------------------------------------------------------------------
 
 import { node, isFiniteNumber } from './shared.js';
-import { rankProgressionPoints } from './statsData.js';
+import { rankProgressionPoints } from './rankProgressionData.js';
 import {
   svgEl, svgText, svgRoot, rankPoints, rankText, shortDate, showChartTip, hideChartTip, CHART_TIERS, CHART_APEX_FROM,
   tickIndexes, tickAnchor, nearestIndexAt,

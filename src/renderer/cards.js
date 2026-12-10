@@ -6,7 +6,6 @@
 //
 // Interface: buildCard(account) -> element; captureNoteDrafts() /
 // restoreNoteDrafts(drafts) around a rebuild of the card list.
-// standingKey and sameInventory are exported for the Signed-in Account refresh;
 // jumpToCard(accountId) scrolls to and focuses an Account's card.
 // ---------------------------------------------------------------------------
 
@@ -17,6 +16,7 @@ import {
 } from './shared.js';
 import { copyAccountPassword, deleteAccount, refreshOne, signInAccount } from './accountActions.js';
 import { render } from './accountList.js';
+import { moveAccount } from './accountListUpdates.js';
 import { openCollectionModal } from './collection.js';
 import { buildLootBlock } from './loot.js';
 import { buildDecayWarning } from './decay.js';
@@ -103,15 +103,11 @@ async function toggleFavorite(account) {
 }
 
 async function reorderAccounts(draggedId, targetId) {
-  const fromIdx = accounts.findIndex((a) => a.id === draggedId);
-  if (fromIdx === -1) return;
-  const [moved] = accounts.splice(fromIdx, 1);
-
-  const toIdx = accounts.findIndex((a) => a.id === targetId);
-  accounts.splice(toIdx === -1 ? fromIdx : toIdx, 0, moved);
+  const order = moveAccount(draggedId, targetId);
+  if (!order) return;
   render();
 
-  await window.api.reorderAccounts(accounts.map((a) => a.id));
+  await window.api.reorderAccounts(order);
 }
 
 export function buildCard(account) {
@@ -341,11 +337,6 @@ function subLine(account, data) {
 // lib/leagueClient/standing.js), so it reflects the last time this account was
 // signed in on this PC.
 
-export function standingKey(s) {
-  if (!s) return null;
-  return [s.honorLevel, s.honorCheckpoint, s.rewardsLocked, s.restrictions || []];
-}
-
 function honorChipHtml(account) {
   const s = account.standing;
   const level = s && Number.isFinite(s.honorLevel) ? s.honorLevel : null;
@@ -498,21 +489,6 @@ function buildLastLpBlock(account) {
   block.className = cls;
   block.textContent = `${text} · ${timeAgo(delta.capturedAt)}`;
   return block;
-}
-
-function inventoryCount(inv) {
-  return {
-    be: inv && inv.blueEssence,
-    rp: inv && inv.riotPoints,
-    champs: inv && inv.championsOwned,
-    champsTotal: inv && inv.championsTotal,
-    skins: inv && inv.ownedSkins ? inv.ownedSkins.length : 0,
-  };
-}
-
-export function sameInventory(a, b) {
-  if (!a || !b) return a === b;
-  return JSON.stringify(inventoryCount(a)) === JSON.stringify(inventoryCount(b));
 }
 
 function invItem(tag, value, tagClass) {

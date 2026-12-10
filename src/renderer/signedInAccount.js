@@ -12,12 +12,12 @@ import {
   signedInAccountStatus, setSignedInAccountStatus,
 } from './shared.js';
 import { render } from './accountList.js';
-import { standingKey, sameInventory, jumpToCard } from './cards.js';
-import { sameLoot } from './loot.js';
-import { sameDecayState } from './decay.js';
+import { applyLeagueClientReading } from './accountListUpdates.js';
+import { jumpToCard } from './cards.js';
 import { updateLivePanel } from './liveGame.js';
 import { schedulePostGameRefresh } from './refreshSchedule.js';
 import { trayTodayText } from './today.js';
+import { applyFilledRecords } from './dailyData.js';
 
 const SIGNED_IN_ACCOUNT_POLL_MS = 15000;
 
@@ -61,49 +61,16 @@ async function runSignedInAccountRefresh(forceInventory) {
   updateLivePanel(); // not awaited — the poll carries on
 
   // BE / RP / champions-owned for the signed-in account — the main process has
-  // already persisted this onto the matched card; mirror it onto our in-memory
-  // copy so it shows right away without a full account reload.
-  if (signedInAccountStatus.inventory && signedInAccountStatus.matchedAccountId) {
-    const matched = accounts.find((a) => a.id === signedInAccountStatus.matchedAccountId);
-    if (matched && !sameInventory(matched.inventory, signedInAccountStatus.inventory)) {
-      matched.inventory = signedInAccountStatus.inventory;
-      // Skip the re-render if someone's mid-edit in a notes box (a full render
-      // rebuilds every card and would drop their unsaved text) — the new
-      // numbers land on the next render regardless.
-      if (!(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) render();
-    }
-  }
-
-  // Loot — same mirroring as inventory (stored as account.loot), but a newer
-  // read with the same counts is taken too, so the card's age stays current.
-  const freshLoot = signedInAccountStatus.loot;
-  if (freshLoot && signedInAccountStatus.matchedAccountId) {
-    const matched = accounts.find((a) => a.id === signedInAccountStatus.matchedAccountId);
-    if (matched && !(sameLoot(matched.loot, freshLoot) && matched.loot.fetchedAt === freshLoot.fetchedAt)) {
-      matched.loot = freshLoot;
-      if (!(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) render();
-    }
-  }
-
-  // Decay — the main process stored any new reading and worked out the
-  // matched card's Decay state; mirror it so the warning updates straight away.
-  if (signedInAccountStatus.matchedAccountId) {
-    const matched = accounts.find((a) => a.id === signedInAccountStatus.matchedAccountId);
-    const fresh = signedInAccountStatus.decayState || null;
-    if (matched && !sameDecayState(matched.decayState, fresh)) {
-      matched.decayState = fresh;
-      if (!(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) render();
-    }
-  }
-
-  // Honor + suspension / chat-restriction state — same mirroring as inventory.
-  if (signedInAccountStatus.standing && signedInAccountStatus.standingAccountId) {
-    const target = accounts.find((a) => a.id === signedInAccountStatus.standingAccountId);
-    if (target && JSON.stringify(standingKey(target.standing)) !== JSON.stringify(standingKey(signedInAccountStatus.standing))) {
-      target.standing = signedInAccountStatus.standing;
-      if (!(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) render();
-    }
-  }
+  // already persisted this onto the matched card and says what changed
+  // (lib/signedInReading.js); mirror it onto our in-memory copy so it shows
+  // right away without a full account reload.
+  // BE / RP / champions, Loot, Decay and standing: the main process already
+  // saved what changed (lib/signedInReading.js); mirror it onto our copy so it
+  // shows right away. Skip the re-render if someone's mid-edit in a notes box
+  // (a full render rebuilds every card and would drop their unsaved text): the
+  // new numbers land on the next render regardless.
+  if (applyLeagueClientReading(signedInAccountStatus)
+    && !(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) render();
 
   // Only the account that was actually just playing — never every card, and
   // never some other tracked account that happens to share the PC.
@@ -119,6 +86,9 @@ async function runSignedInAccountRefresh(forceInventory) {
   if (signedInAccountStatus.lpDelta) {
     flashSignedInAccountNote(formatLpDeltaFlash(signedInAccountStatus.lpDelta));
     if (signedInAccountStatus.matchedAccountId) {
+      // The capture is already in its Daily Record (recordCapturedGame in
+      // lib/dailyRecords.js): take the changed days with it.
+      applyFilledRecords(signedInAccountStatus.matchedAccountId, signedInAccountStatus.dailyRecordDays);
       setAccounts(await window.api.getAccounts());
       render();
     }

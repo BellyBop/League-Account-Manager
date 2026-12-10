@@ -97,9 +97,11 @@ test("today's net LP counts games the app didn't see, from the Daily Records", a
     assert.match(net({ id: 'a1', netLpToday: noCaptures }), /~\+50 LP/);
   });
 
-  await t.test('a game captured since the records were saved is added on top', () => {
+  await t.test('a game captured after the refresh arrives with its record day and counts once', () => {
+    // As the League Client poll hands it over (recordCapturedGame in lib/dailyRecords.js).
+    R.applyFilledRecords('a1', { [today]: { queues: {}, rank: { solo: g4(70) }, rankAt: at(today, 5), rankedGames: [missed(1, true), missed(2, true)], gameRanks: [captured(6, 88, 18)] } });
     const live = { solo: { total: 18, gamesCounted: 1, promotions: 0, demotions: 0, remakes: 0 } };
-    assert.match(net({ id: 'a1', netLpToday: live }), /~\+68 LP/);
+    assert.match(net({ id: 'a1', netLpToday: live }), /~\+68 LP/, '+50 estimated, then +18 captured, not +18 twice');
   });
 
   await t.test('every game captured: exact, no ~', () => {
@@ -108,6 +110,14 @@ test("today's net LP counts games the app didn't see, from the Daily Records", a
     const text = net({ id: 'a1', netLpToday: live });
     assert.match(text, /\+21 LP/);
     assert.doesNotMatch(text, /~/);
+  });
+
+  await t.test('a capture the records missed (its fold failed) still counts, from the LP Log', () => {
+    seed({ ...yesterdayClose, [today]: { queues: {}, rank: { solo: g4(20) }, rankAt: at(today, 5), gameRanks: [captured(6, 38, 18), captured(7, 20, -18)] } });
+    const live = { solo: { total: 20, gamesCounted: 3, promotions: 0, demotions: 0, remakes: 0 } };
+    const result = R.run(`todayNetLp(${JSON.stringify({ id: 'a1', netLpToday: live })}, 'solo')`);
+    assert.equal(result.total, 20, 'two recorded games net 0, the third (+20) only in the LP Log');
+    assert.equal(result.gamesCounted, 3);
   });
 
   await t.test('no records for today: the LP log alone, as before', () => {
@@ -347,6 +357,21 @@ test('N42 re-check: net LP shown independently of the W/L date', async (t) => {
       assert.doesNotMatch(body.innerHTML, /No games today/);
     }
   );
+});
+
+test("at midnight nothing is redrawn with yesterday's net LP while main is still being asked", () => {
+  const timers = [];
+  const trays = [];
+  const R = loadRenderer({
+    getAccounts: () => new Promise(() => {}), // never answers
+    setTrayStatus: (s) => trays.push(s),
+  }, { setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; } });
+  R.run(`settings = { apiKeySet: false, apiKeyFormatOk: false };
+    accounts = [{ id: 'a', accountType: 'A', riotId: 'A#1', region: 'oce', netLpToday: { solo: { total: 45, gamesCounted: 3 } } }];
+    setSignedInAccountStatus({ signedIn: true, ign: 'A#1', matchedAccountId: 'a' })`);
+  R.scheduleMidnightRefresh();
+  timers[timers.length - 1].fn();
+  assert.deepEqual(trays.filter((s) => /45 LP/.test(s.today || '')), []);
 });
 
 test('N42 re-check: the midnight net-LP reset', async (t) => {

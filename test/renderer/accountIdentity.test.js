@@ -56,6 +56,29 @@ test('an edit refused by the main process shows the reason and keeps the modal o
   assert.equal(R.run("accounts.find((a) => a.id === 'b').riotId"), 'Other#KR1');
 });
 
+function editRejected(message) {
+  const R = loadRenderer({ updateAccount: async () => { throw new Error(message); } });
+  R.run("settings = { defaultRegion: 'kr' }; accounts = [{ id: 'a', accountType: 'Main', riotId: 'Faker#KR1', region: 'kr', tags: [] }]");
+  R.openAccountModal('a');
+  R.saveAccountModal();
+  return R;
+}
+
+test('an edit refused because accounts.json is unreadable says nothing was changed', async () => {
+  const R = editRejected("Error invoking remote method 'accounts:update': Error: ACCOUNTS_UNREADABLE");
+  await new Promise((r) => setImmediate(r));
+  assert.equal(R.alerts.length, 1);
+  assert.match(R.alerts[0], /Nothing was changed/);
+});
+
+test('an edit that fails for another reason does not claim nothing was changed', async () => {
+  const R = editRejected("Error invoking remote method 'accounts:update': TypeError: x is undefined");
+  await new Promise((r) => setImmediate(r));
+  assert.equal(R.alerts.length, 1);
+  assert.doesNotMatch(R.alerts[0], /Nothing was changed/);
+  assert.equal(R.byId('accountModal').classList.contains('hidden'), false);
+});
+
 function deleteThenUndo(restoreResult) {
   const R = loadRenderer({
     deleteAccount: async () => [],

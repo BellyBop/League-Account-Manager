@@ -57,8 +57,9 @@ export function scheduleMidnightRefresh() {
   const now = new Date();
   const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5);
   setTimeout(() => {
-    // W/L is hidden by its date; net LP is reloaded for the new day.
-    render();
+    // W/L is hidden by its date; net LP is reloaded for the new day. The
+    // redraw waits for that reload (refreshDayStates renders whether it
+    // succeeds or not), so yesterday's net LP is never drawn as today's.
     refreshDayStates();
     if (!keyFormatInvalid()) refreshAll();
     scheduleMidnightRefresh();

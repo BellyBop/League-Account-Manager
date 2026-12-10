@@ -3,15 +3,14 @@
 const fs = require('fs');
 const { ipcMain, BrowserWindow, dialog, shell } = require('electron');
 const channels = require('../ipcChannels');
-const { getSettings, saveSettings, getAccounts, writeJson } = require('../lib/store');
+const { getSettings, saveSettings, getAccounts } = require('../lib/store');
 const { buildAccountsCsv } = require('../lib/csvExport');
 const {
-  buildBackupPayload,
+  exportBackup,
   localBackupTargetDir,
   restoreBackupFile,
   snapshotBeforeRestore,
   undoLastRestore,
-  decryptCachedPassphrase,
   setBackupPassphrase,
   clearBackupPassphrase,
   verifyPassphrase,
@@ -75,21 +74,8 @@ function registerBackupIpc() {
     });
     if (canceled || !filePath) return { ok: false, error: 'CANCELED' };
 
-    const settings = getSettings();
-    let passphrase = null;
-    let passphraseUnavailable = false;
-    if (settings.localBackupIncludePasswords) {
-      passphrase = decryptCachedPassphrase();
-      if (!passphrase) passphraseUnavailable = true;
-    }
-
-    const payload = buildBackupPayload(passphrase);
-    writeJson(filePath, payload);
-    // passphraseUnavailable: the export still succeeds without passwords if
-    // the local passphrase cache is gone (e.g. a fresh DPAPI/Windows
-    // profile) — the renderer uses this to nudge re-entering it in Settings
-    // rather than silently shipping password-less exports forever.
-    return { ok: true, filePath, passwordsIncluded: payload.passwordsIncluded, passphraseUnavailable };
+    // passphraseUnavailable: see backupPassphrase in lib/backup.js.
+    return exportBackup(filePath);
   });
 
   ipcMain.handle(channels.BACKUP_IMPORT, async (_e, { passphrase } = {}) => {

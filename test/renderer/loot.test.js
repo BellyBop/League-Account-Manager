@@ -61,7 +61,7 @@ test('fresh Loot from the signed-in poll lands on the matched card without a rel
   );
   R.run("settings = { apiKeySet: true, apiKeyFormatOk: true, lootVisible: ['keys'] }");
   R.run("accounts = [{ id: 'a', accountType: 'Main', riotId: 'A#1', region: 'oce', notes: '', tags: [], lpLog: [], cache: null }]");
-  status = { signedIn: true, ign: 'A#1', matchedAccountId: 'a', inventory: null, loot: loot({ keys: 4 }) };
+  status = { signedIn: true, ign: 'A#1', matchedAccountId: 'a', inventory: null, loot: loot({ keys: 4 }), lootChanged: true };
   await R.run('refreshSignedInAccount(false)');
   assert.equal(R.run('accounts[0].loot.keys'), 4);
   const row = R.run('cardsEl').querySelectorAll('.loot-row')[0];

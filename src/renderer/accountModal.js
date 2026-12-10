@@ -193,8 +193,12 @@ async function saveAccountModal() {
       : await window.api.addAccount(fields);
   } catch (e) {
     // Main refuses to write when accounts.json can't be read (see
-    // getAccounts in lib/store.js); nothing was changed.
-    alert(friendlyError('ACCOUNTS_UNREADABLE'));
+    // getAccounts in lib/store.js); nothing was changed. Any other failure
+    // may have come after the save, so don't claim nothing changed.
+    const message = String((e && e.message) || '');
+    alert(message.includes('ACCOUNTS_UNREADABLE')
+      ? friendlyError('ACCOUNTS_UNREADABLE')
+      : 'Something went wrong saving this Account. Check the list before trying again: the change may have been saved.');
     return;
   }
   if (!result || !result.ok) {

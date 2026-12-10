@@ -194,7 +194,7 @@ describe('riot-data IPC', () => {
     await t.test('not signed in', async (t) => {
       reset(t);
       lcuFake.next = { signedIn: false, gameJustEnded: false };
-      assert.deepEqual(await invoke(ch.LEAGUE_CLIENT_STATUS), { signedIn: false, gameJustEnded: false, standing: null, standingAccountId: null });
+      assert.deepEqual(await invoke(ch.LEAGUE_CLIENT_STATUS), { signedIn: false, gameJustEnded: false, standing: null, standingAccountId: null, standingChanged: false });
     });
 
     await t.test('records an LP delta onto the account matched by puuid', async (t) => {

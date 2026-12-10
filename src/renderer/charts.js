@@ -5,7 +5,7 @@
 // and the Account colours.
 //
 // Interface: lineChart, chartWithLegend, netBars, sparkline, miniBars;
-// rankPoints, lpGained, bridgeGaps, dataSpan, accountColor, rankText, shortDate, CHART_TIERS, CHART_APEX_FROM; svgEl, svgText, svgRoot,
+// rankPoints, bridgeGaps, dataSpan, accountColor, rankText, shortDate, CHART_TIERS, CHART_APEX_FROM; svgEl, svgText, svgRoot,
 // tickIndexes, tickAnchor, svgPointerX, nearestIndexAt, showChartTip,
 // hideChartTip for other charts.
 // ---------------------------------------------------------------------------
@@ -43,14 +43,6 @@ export function rankText(points) {
   if (tier >= CHART_APEX_FROM) return `${titleCase(CHART_TIERS[tier])} ${points - tier * 400} LP`;
   const division = Math.floor((points % 400) / 100);
   return `${titleCase(CHART_TIERS[tier])} ${CHART_DIVISIONS[division]} ${points % 100} LP`;
-}
-
-// LP gained: each value minus the first value with data (nulls stay null).
-// Rank points are one continuous scale, so promotions and demotions need no
-// special case.
-export function lpGained(values) {
-  const first = values.find((v) => v != null);
-  return values.map((v) => (v == null || first == null ? null : v - first));
 }
 
 // Fills the nulls between two known values with a straight line. Leading and

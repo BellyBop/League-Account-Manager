@@ -240,6 +240,21 @@ describe('store: accounts.json recovery edge cases', () => {
     }
   );
 
+  test('a lock that clears within a moment is waited out, not reported as unreadable', () => {
+    store.saveAccounts([{ id: 'a' }]);
+    const realRead = fs.readFileSync;
+    const lockedUntil = Date.now() + 50; // e.g. a sync tool holding the file
+    fs.readFileSync = (file, ...rest) => {
+      if (file === store.accountsPath() && Date.now() < lockedUntil) { const e = new Error('EBUSY: resource busy or locked'); e.code = 'EBUSY'; throw e; }
+      return realRead(file, ...rest);
+    };
+    try {
+      assert.deepEqual(store.getAccounts(), [{ id: 'a' }]);
+    } finally {
+      fs.readFileSync = realRead;
+    }
+  });
+
   test('non-object entries in the list are skipped, so callers never crash on a.id', () => {
     fs.writeFileSync(store.accountsPath(), '[null, 3, "x", [], {"id":"a"}]');
     assert.deepEqual(store.getAccounts(), [{ id: 'a' }]);

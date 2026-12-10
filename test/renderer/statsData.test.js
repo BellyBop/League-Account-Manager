@@ -100,9 +100,3 @@ test('Queues: grouped by name, ranked first, with hours and games for the Period
   R.run('settings.fivesQueueIds = []');
 });
 
-test('daily net LP: each reading minus the one before it, on the day of the reading', () => {
-  const days = ['d1', 'd2', 'd3', 'd4'];
-  const points = [1200, null, 1250, 1230];
-  assert.deepEqual(plain(R.dailyNetLp(points)), [0, 0, 50, -20]);
-  assert.equal(days.length, 4);
-});

@@ -7,7 +7,8 @@
 // ---------------------------------------------------------------------------
 
 import { finiteOrNull } from './shared.js';
-import { dayNetLp } from './statsData.js';
+import { dayNetLp } from './rankProgressionData.js';
+import { localDayKey } from './dailyData.js';
 
 // The ranked queues the "Today" badge has a tab for — keys match
 // TODAY_QUEUE_KEYS in lib/rank.js.
@@ -136,11 +137,12 @@ function todayWinLossFor(sessionLP, key) {
   return null;
 }
 
-// Today's net LP for one ranked queue. From the Daily Records when they hold
-// today's games (dayNetLp), so games the app didn't see count too, their LP
-// estimated; plus any game captured live since, as the LP Log runs ahead of
-// the records until the post-game refresh. Without either, the LP Log's
-// running total alone.
+// Today's net LP for one ranked queue, from the Daily Records (dayNetLp), so
+// games the app didn't see count too, their LP estimated. A Captured Game is
+// in its record as soon as it's captured (recordCapturedGame in
+// lib/dailyRecords.js); if that failed, the LP Log holds captures the
+// records don't, and they're added. Without today's records (not loaded
+// yet), the LP Log's running total alone.
 function todayNetLp(account, key) {
   const captured = lpLogNetLp(account.netLpToday, key);
   const day = dayNetLp(account.id, key, localTodayKey());
@@ -235,8 +237,7 @@ export function trayTodayText(account) {
 // --- Playtime today -------------------------------------------------------
 
 function localTodayKey() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return localDayKey();
 }
 
 function formatDuration(seconds) {
