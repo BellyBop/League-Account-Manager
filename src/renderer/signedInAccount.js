@@ -12,8 +12,7 @@ import {
   signedInAccountStatus, setSignedInAccountStatus,
 } from './shared.js';
 import { render } from './accountList.js';
-import { standingKey, sameInventory, jumpToCard } from './cards.js';
-import { sameLoot } from './loot.js';
+import { jumpToCard } from './cards.js';
 import { sameDecayState } from './decay.js';
 import { updateLivePanel } from './liveGame.js';
 import { schedulePostGameRefresh } from './refreshSchedule.js';
@@ -62,11 +61,12 @@ async function runSignedInAccountRefresh(forceInventory) {
   updateLivePanel(); // not awaited — the poll carries on
 
   // BE / RP / champions-owned for the signed-in account — the main process has
-  // already persisted this onto the matched card; mirror it onto our in-memory
-  // copy so it shows right away without a full account reload.
+  // already persisted this onto the matched card and says what changed
+  // (lib/signedInReading.js); mirror it onto our in-memory copy so it shows
+  // right away without a full account reload.
   if (signedInAccountStatus.inventory && signedInAccountStatus.matchedAccountId) {
     const matched = accounts.find((a) => a.id === signedInAccountStatus.matchedAccountId);
-    if (matched && !sameInventory(matched.inventory, signedInAccountStatus.inventory)) {
+    if (matched && signedInAccountStatus.inventoryChanged) {
       matched.inventory = signedInAccountStatus.inventory;
       // Skip the re-render if someone's mid-edit in a notes box (a full render
       // rebuilds every card and would drop their unsaved text) — the new
@@ -75,12 +75,13 @@ async function runSignedInAccountRefresh(forceInventory) {
     }
   }
 
-  // Loot — same mirroring as inventory (stored as account.loot), but a newer
-  // read with the same counts is taken too, so the card's age stays current.
+  // Loot — same mirroring as inventory (stored as account.loot); main counts
+  // a newer read with the same counts as changed, so the card's age stays
+  // current.
   const freshLoot = signedInAccountStatus.loot;
   if (freshLoot && signedInAccountStatus.matchedAccountId) {
     const matched = accounts.find((a) => a.id === signedInAccountStatus.matchedAccountId);
-    if (matched && !(sameLoot(matched.loot, freshLoot) && matched.loot.fetchedAt === freshLoot.fetchedAt)) {
+    if (matched && signedInAccountStatus.lootChanged) {
       matched.loot = freshLoot;
       if (!(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) render();
     }
@@ -100,7 +101,7 @@ async function runSignedInAccountRefresh(forceInventory) {
   // Honor + suspension / chat-restriction state — same mirroring as inventory.
   if (signedInAccountStatus.standing && signedInAccountStatus.standingAccountId) {
     const target = accounts.find((a) => a.id === signedInAccountStatus.standingAccountId);
-    if (target && JSON.stringify(standingKey(target.standing)) !== JSON.stringify(standingKey(signedInAccountStatus.standing))) {
+    if (target && signedInAccountStatus.standingChanged) {
       target.standing = signedInAccountStatus.standing;
       if (!(document.activeElement && document.activeElement.tagName === 'TEXTAREA')) render();
     }

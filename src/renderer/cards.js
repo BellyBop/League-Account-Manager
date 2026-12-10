@@ -6,7 +6,6 @@
 //
 // Interface: buildCard(account) -> element; captureNoteDrafts() /
 // restoreNoteDrafts(drafts) around a rebuild of the card list.
-// standingKey and sameInventory are exported for the Signed-in Account refresh;
 // jumpToCard(accountId) scrolls to and focuses an Account's card.
 // ---------------------------------------------------------------------------
 
@@ -341,11 +340,6 @@ function subLine(account, data) {
 // lib/leagueClient/standing.js), so it reflects the last time this account was
 // signed in on this PC.
 
-export function standingKey(s) {
-  if (!s) return null;
-  return [s.honorLevel, s.honorCheckpoint, s.rewardsLocked, s.restrictions || []];
-}
-
 function honorChipHtml(account) {
   const s = account.standing;
   const level = s && Number.isFinite(s.honorLevel) ? s.honorLevel : null;
@@ -498,21 +492,6 @@ function buildLastLpBlock(account) {
   block.className = cls;
   block.textContent = `${text} · ${timeAgo(delta.capturedAt)}`;
   return block;
-}
-
-function inventoryCount(inv) {
-  return {
-    be: inv && inv.blueEssence,
-    rp: inv && inv.riotPoints,
-    champs: inv && inv.championsOwned,
-    champsTotal: inv && inv.championsTotal,
-    skins: inv && inv.ownedSkins ? inv.ownedSkins.length : 0,
-  };
-}
-
-export function sameInventory(a, b) {
-  if (!a || !b) return a === b;
-  return JSON.stringify(inventoryCount(a)) === JSON.stringify(inventoryCount(b));
 }
 
 function invItem(tag, value, tagClass) {

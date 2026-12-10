@@ -2,8 +2,7 @@
 // Client while an Account is signed in, kept as account.loot and shown in a row
 // beside BE/RP. settings.lootVisible picks which items show, for every card.
 //
-// Interface: buildLootBlock(account) for the card; sameLoot(a, b) for the
-// signed-in mirror; setupLootChecklist() once at start-up and
+// Interface: buildLootBlock(account) for the card; setupLootChecklist() once at start-up and
 // syncLootChecklist() when Settings opens.
 
 import { el, settings, setSettings, escapeHtml, timeAgo } from './shared.js';
@@ -21,11 +20,6 @@ const LOOT_ITEMS = [
   { key: 'skinShards', tag: 'Skin shards', label: 'Skin shards (count)' },
 ];
 
-// Same counts and token name (fetchedAt ignored), like sameInventory.
-export function sameLoot(a, b) {
-  if (!a || !b) return a === b;
-  return a.eventTokenName === b.eventTokenName && LOOT_ITEMS.every((item) => a[item.key] === b[item.key]);
-}
 
 function lootVisibleKeys() {
   return Array.isArray(settings.lootVisible) ? settings.lootVisible : [];
